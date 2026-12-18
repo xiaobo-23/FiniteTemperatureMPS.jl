@@ -1,0 +1,371 @@
+% lindblad_tutorial.tex -- FiniteTemperatureMPS tutorial 5/5: Lindblad dynamics as a route to Gibbs states.
+%
+% Frames:
+%    1  Title
+%    2  Goal: the Gibbs state as a steady state
+%    3  One qubit: the rates set the temperature
+%    4  Many-body: Davies generators
+%    5  Why sigma_beta is the fixed point
+%    6  Mixing time: gap and sigma_min
+%    7  Validation against exact results
+%    8  Pitfall: detailed balance with the wrong energies
+%    9  Simulating rho(t): vectorized MPS or trajectories
+%   10  Physical route: one ancilla as the bath
+%   11  Knobs and pitfalls
+%   12  In the code: an outline (not implemented)
+%   13  Summary: purification, METTS and Lindblad
+%
+% Numbers:
+%   scripts/output/lindblad_demo.txt (dense Liouvillians: one qubit; Heisenberg chain L = 4,
+%   J = Delta = 1, h = 0.5, open, Davies jumps from A in {X_j, Z_j}). Sections [1]-[5] are cited
+%   in the frames.
+%   scripts/output/purification_demo.txt [4] (bond dimensions of the purified Heisenberg L = 10 state).
+%   Frame 10 uses the rate ratio derived in frame 3, not a simulated many-body bath.
+%
+% Build (in this folder; aux files go to _build/):
+%   latexmk -pdf -interaction=nonstopmode -outdir=_build lindblad_tutorial.tex
+% or ./build.sh (all figures and decks).
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{preamble}
+
+\title{Thermal states with MPS: Lindblad dynamics}
+\subtitle{FiniteTemperatureMPS tutorial 5/5}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Goal: the Gibbs state as a steady state}
+  \begin{block}{Lindblad master equation}
+    \centering
+    $\displaystyle\frac{d\rho}{dt}=\Lv(\rho)=-i[H,\rho]
+      +\sum_k\Big(L_k\rho L_k^\dagger-\tfrac12\big\{L_k^\dagger L_k,\rho\big\}\Big)$\\[2pt]
+    goal: \ $\rho(t)=e^{t\Lv}\rho(0)\ \longrightarrow\ \sigma_\beta=e^{-\beta H}/Z$ \ for every
+    $\rho(0)$
+  \end{block}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.68\textwidth}
+      \begin{itemize}
+        \item Bath at temperature $1/\beta$, jumps $L_k$ on the system. $e^{t\Lv}$ is CPTP:
+          $\rho(t)$ stays a density matrix.
+        \item Design task: $\Lv(\sigma_\beta)=0$, uniquely, with a large gap.
+        \item Uses: thermalization, open systems, quantum algorithms. As a classical route to
+          $\sigma_\beta$ it costs more than purification.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \includegraphics[width=\textwidth]{figures/lindblad_bath}
+    \end{column}
+  \end{columns}
+  \begin{itemize}
+    \item Relation: vectorized $\rho$ uses purification's $\Ph\An$ ladder; trajectories are like METTS.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{One qubit: the rates set the temperature}
+  \small
+  \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+  $H=\tfrac\omega2Z$; decay $L_\dn=\sqrt{\gamma_\dn}\,\sigma^-$, excitation
+  $L_\up=\sqrt{\gamma_\up}\,\sigma^+$, with $\sigma^-=\ket\dn\bra\up$. The dissipator moves
+  population: $\sigma^-\rho\,\sigma^+=p_\up\ket\dn\bra\dn$ (gain of $\dn$) and
+  $\tfrac12\{\sigma^+\sigma^-,\rho\}_{\up\up}=p_\up$ (loss of $\up$). So
+  \[
+    \dot p_\up=-\gamma_\dn p_\up+\gamma_\up p_\dn
+    \;\Rightarrow\;
+    \frac{p_\up}{p_\dn}\Big|_{t\to\infty}=\frac{\gamma_\up}{\gamma_\dn}=e^{-\beta\omega}
+    \quad\text{iff}\quad\gamma_\up=e^{-\beta\omega}\gamma_\dn,
+  \]
+  \[
+    p_\up(t)=p_\up^\infty+\big(p_\up(0)-p_\up^\infty\big)e^{-(\gamma_\up+\gamma_\dn)t},
+    \qquad
+    \dot\rho_{\up\dn}=-\Big(i\omega+\frac{\gamma_\up+\gamma_\dn}2\Big)\rho_{\up\dn}.
+  \]
+  \begin{itemize}
+    \item Spectrum of $\Lv$: $0$, $-\tfrac{\gamma_\up+\gamma_\dn}2\mp i\omega$,
+      $-(\gamma_\up+\gamma_\dn)$. Gap $\lambda=\tfrac{\gamma_\up+\gamma_\dn}2$, set by the
+      coherences.
+    \item The ratio $\gamma_\up/\gamma_\dn$ sets the temperature; the sum sets the speed.
+    \item Check, $\omega=1$, $\beta=2$, $\gamma_\dn=1$, $\gamma_\up=e^{-2}=0.1353$: eigenvalues
+      $0$, $-0.5677\pm1.0000i$, $-1.1353$; $p_\up/p_\dn=0.135335$; from $\ket\up$,
+      $p_\up(1)=0.402216$, as the formula gives.
+  \end{itemize}
+  % lindblad_demo.txt [1]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Many-body: Davies generators}
+  \small
+  \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+  The bath couples to Hermitian $A$ (here $X_j$, $Z_j$) and resolves the energy change $\nu$
+  ($\Pi_m$: eigenprojector of $H$):
+  \[
+    A(\nu)=\sum_{E_m-E_n=\nu}\Pi_mA\,\Pi_n,\qquad\sum_\nu A(\nu)=A,\qquad A(-\nu)=A(\nu)^\dagger,
+  \]
+  \[
+    \Lv(\rho)=-i[H,\rho]+\sum_{A,\nu}\gamma(\nu)\Big(A(\nu)\rho A(\nu)^\dagger
+      -\tfrac12\big\{A(\nu)^\dagger A(\nu),\rho\big\}\Big).
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.7\textwidth}
+      \begin{itemize}
+        \item Rates $\gamma(\nu)=e^{-\beta\nu}\gamma(-\nu)$: Metropolis $\min(1,e^{-\beta\nu})$,
+          Glauber $1/(1+e^{\beta\nu})$. Each pair of levels is the qubit, with $\omega\to\nu$.
+        \item Price: $A(\nu)$ needs the eigenbasis of $H$ and is nonlocal ($L=4$: 87 distinct
+          $\nu$, $\Lv$ is $256\times256$). Large $L$: filter $A$ in time (width $\sigma$,
+          resolution $1/\sigma$) for quasi-local jumps.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.28\textwidth}
+      \includegraphics[width=\textwidth]{figures/lindblad_levels}
+    \end{column}
+  \end{columns}
+  % lindblad_demo.txt [2] header (87 distinct Bohr frequencies, Liouvillian 256 x 256)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Why $\sigma_\beta$ is the fixed point}
+  \small
+  \setlength{\abovedisplayskip}{2pt}\setlength{\belowdisplayskip}{2pt}
+  \begin{enumerate}
+    \item $e^{-\beta H}\Pi_m=e^{-\beta E_m}\Pi_m$ gives
+      $\sigma_\beta A(\nu)\,\sigma_\beta^{-1}=e^{-\beta\nu}A(\nu)$, i.e.\
+      $A(\nu)\,\sigma_\beta=e^{\beta\nu}\sigma_\beta A(\nu)$.
+    \item Gains of $\nu$ equal losses of $-\nu$, by $\gamma(\nu)e^{\beta\nu}=\gamma(-\nu)$ and
+      $A(\nu)A(\nu)^\dagger=A(-\nu)^\dagger A(-\nu)$:
+      \[
+        \gamma(\nu)A(\nu)\sigma_\beta A(\nu)^\dagger
+        =\gamma(\nu)e^{\beta\nu}\,\sigma_\beta A(\nu)A(\nu)^\dagger
+        =\gamma(-\nu)\,\sigma_\beta A(-\nu)^\dagger A(-\nu).
+      \]
+    \item $A(\nu)^\dagger A(\nu)$ maps each eigenspace of $H$ to itself, so it commutes with
+      $\sigma_\beta$: $\tfrac12\{A(\nu)^\dagger A(\nu),\sigma_\beta\}=\sigma_\beta A(\nu)^\dagger A(\nu)$.
+    \item Sum over $\nu$ (relabel $\nu\to-\nu$ in the gains) and use $[H,\sigma_\beta]=0$:
+      $\Lv(\sigma_\beta)=0$.
+  \end{enumerate}
+  \begin{itemize}
+    \item Quantum detailed balance (KMS): the dissipator is self-adjoint in
+      $\langle X,Y\rangle_\beta=\Tr\big(X^\dagger\sigma_\beta^{1/2}Y\sigma_\beta^{1/2}\big)$, so its
+      rates are real; $H$ only adds the phases $e^{-i\nu t}$.
+    \item Unique if the $A$'s connect all eigenstates ($\{X_j,Z_j\}$ do); conserved $N$ or $S^z$:
+      one per sector.
+    \item Check, $L=4$, both rates, $\beta=0.5$--$4$:
+      $D(\rho_{\mathrm{ss}},\sigma_\beta)\le6.8\times10^{-16}$.
+  \end{itemize}
+  % lindblad_demo.txt [2], column D(ss,sig)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Mixing time: gap and $\sigma_{\min}$}
+  \small
+  \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+  Detailed balance, gap $\lambda$:
+  $\chi^2(\rho)=\Tr\big[(\rho-\sigma)\sigma^{-1/2}(\rho-\sigma)\sigma^{-1/2}\big]\ge4D^2$, with
+  $D=\tfrac12\|\rho-\sigma\|_1$, decays as $e^{-2\lambda t}$ from at most $1/\sigma_{\min}$:
+  \[
+    D(t)\le e^{-\lambda t}/(2\sqrt{\sigma_{\min}})
+    \Rightarrow
+    \tmix(\epsilon)\le\lambda^{-1}\ln\!\big[1/(2\epsilon\sqrt{\sigma_{\min}})\big]\,\text{(bound)}
+    \le\lambda^{-1}\ln[1/(\epsilon\,\sigma_{\min})]\,\text{(crude)}.
+  \]
+  {\centering\footnotesize
+    \begin{tabular}{@{}cccccccc@{}}
+      \toprule
+      $\beta$ & gap $\lambda$ & $\sigma_{\min}$ & bound & crude & $\tmix$ from $\one/d$
+        & N\'eel & all up\\
+      \midrule
+      0.5 & 1.9836 & $2.4\times10^{-2}$ & 4.1 & 5.4 & 2.35 & 2.15 & 3.35\\
+      1 & 1.9733 & $7.4\times10^{-3}$ & 4.4 & 6.0 & 2.75 & 2.50 & 3.40\\
+      2 & 1.7932 & $4.7\times10^{-4}$ & 5.6 & 8.1 & 3.70 & 2.90 & 3.95\\
+      4 & 1.6606 & $8.6\times10^{-7}$ & 7.9 & 12.6 & 4.30 & 3.70 & 4.75\\
+      \bottomrule
+    \end{tabular}\par}
+  \begin{itemize}
+    \item Heisenberg $L=4$, Metropolis, $\epsilon=10^{-3}$: the bound is $1.2$--$2.1\times$ the
+      measured $\tmix$. Glauber: gap $1.08$--$1.33$, $\tmix=3.9$--$4.8$ (from $\one/d$).
+    \item $\ln(1/\sigma_{\min})=\ln Z+\beta E_{\max}$ is extensive: $\tmix=O(L/\lambda)$ if the
+      gap stays open.
+  \end{itemize}
+  % lindblad_demo.txt [2]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Validation against exact results}
+  \small
+  Dense $\Lv$ ($4^L\times4^L$, feasible up to $L\approx6$). Heisenberg $L=4$, $J=\Delta=1$,
+  $h=0.5$, open.
+  \par\smallskip
+  {\centering\footnotesize
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+      $\beta$ & 0.5 & 1 & 2 & 4\\
+      \midrule
+      $E/L$: exact $=$ steady state (all 5 digits) & $-0.09953$ & $-0.18734$ & $-0.30331$
+        & $-0.37548$\\
+      $10^{16}\,D(\rho_{\mathrm{ss}},\sigma_\beta)$: Metropolis, Glauber & 2.9, 2.6 & 3.4, 5.8
+        & 6.8, 5.6 & 3.6, 4.4\\
+      \bottomrule
+    \end{tabular}\par}
+  \smallskip
+  {\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+    \begin{tabular}{@{}lccccccc@{}}
+      \toprule
+      $D(t)$ at $\beta=2$ & $t=0$ & 1 & 2 & 4 & 8 & 16 & late rate\\
+      \midrule
+      from $\rho(0)=\one/d$ & 0.60 & 0.12 & $2.1\times10^{-2}$ & $5.7\times10^{-4}$
+        & $4.3\times10^{-7}$ & $2.4\times10^{-13}$ & 1.7979\\
+      from N\'eel & 0.85 & $5.5\times10^{-2}$ & $5.8\times10^{-3}$ & $1.2\times10^{-4}$
+        & $8.0\times10^{-8}$ & $4.1\times10^{-14}$ & 1.8106\\
+      from all up & 0.97 & 0.18 & $3.2\times10^{-2}$ & $8.5\times10^{-4}$ & $6.1\times10^{-7}$
+        & $3.7\times10^{-13}$ & 1.7910\\
+      \bottomrule
+    \end{tabular}\par}
+  \smallskip
+  Metropolis: the late rate ($t=12$--16) is the gap $\lambda=1.7932$; $\rho(0)$ only sets the
+  prefactor. The bound at $t=8$, $1.4\times10^{-5}$, is $23$--$175\times$ above the measured $D$.
+  % lindblad_demo.txt [2] (E_ss/L = E_exact/L, D(ss,sig)) and [3] (D(t), rates, bound at t = 8)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Pitfall: detailed balance with the wrong energies}
+  \small
+  \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+  Tempting local bath: single spin flips with rates set by the Zeeman energy alone,
+  \[
+    L_j^+=\sqrt{\gamma_0}\,S_j^+,\qquad L_j^-=\sqrt{\gamma_0e^{-\beta h}}\,S_j^-
+    \qquad(\text{Zeeman term }-hS^z_{\mathrm{tot}}\text{ in }H).
+  \]
+  Each flip obeys detailed balance, but for $-hS^z_{\mathrm{tot}}$ only: the fixed point is
+  $e^{\beta hS^z_{\mathrm{tot}}}/Z$ (to $1.7\times10^{-15}$). The bath does not see $J$.
+  \par\smallskip
+  {\centering\footnotesize
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+      Heisenberg $L=4$, $h=0.5$; \ $\beta$ & 0.5 & 1 & 2 & 4\\
+      \midrule
+      $E/L$, naive bath & $-0.02819$ & $-0.04998$ & $-0.07549$ & $-0.08164$\\
+      $E/L$, exact & $-0.09953$ & $-0.18734$ & $-0.30331$ & $-0.37548$\\
+      $D(\rho_{\mathrm{ss}},\sigma_\beta)$ & 0.171 & 0.337 & 0.622 & 0.868\\
+      \bottomrule
+    \end{tabular}\par}
+  \begin{itemize}
+    \item The error grows with $\beta$ and never decays: it is a property of $\Lv$, not of $t$.
+    \item Rule: $\gamma(\nu)=e^{-\beta\nu}\gamma(-\nu)$ for the energy changes $\nu$ of the full
+      $H$. The bath must resolve many-body Bohr frequencies, with a resolution finer than $T$.
+  \end{itemize}
+  % lindblad_demo.txt [4]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Simulating $\rho(t)$: vectorized MPS or trajectories}
+  \small
+  \setlength{\abovedisplayskip}{2pt}\setlength{\belowdisplayskip}{2pt}
+  \begin{columns}[c]
+    \begin{column}{0.63\textwidth}
+      \includegraphics[width=\textwidth]{figures/lindblad_vectorized}
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \textbf{Vectorized} (like purification): the ancilla is the column index, and $\Lv$ is an
+      MPO on $2L$ sites:
+    \end{column}
+  \end{columns}
+  \[
+    \Lv\mapsto-i\big(H\otimes\one-\one\otimes H^T\big)+\sum_k\Big(L_k\otimes L_k^*
+      -\tfrac12L_k^\dagger L_k\otimes\one-\tfrac12\one\otimes(L_k^\dagger L_k)^T\Big).
+  \]
+  \begin{itemize}
+    \item $\kett{\rho}=\sum_{s,s'}\rho_{ss'}\ket{s}_{\Ph}\ket{s'}_{\An}$;
+      $\langle O\rangle=\brat{\one}O\otimes\one\kett{\rho}$ is linear in $\rho$. $\kett{\one}$ is the
+      $\beta=0$ purified state, up to normalization and ancilla relabeling.
+    \item $\kett{\sigma_\beta}\propto e^{-\beta H}\kett{\one}$ is the purified state at $2\beta$:
+      $\chi=70$, not 31, at $\beta=4$ ($L=10$).
+    \item \textbf{Trajectories} (like METTS): pure states on $L$ sites, evolved with
+      $H-\tfrac i2\sum_kL_k^\dagger L_k$ between random jumps; $\rho(t)=\mathbb E\,\ket{\psi_t}\bra{\psi_t}$.
+      $L=4$, $\beta=2$, $t=16$: $-0.30250\pm0.00446$ ($M=1000$), $-0.30359\pm0.00221$
+      ($M=4000$); exact $-0.30331$.
+  \end{itemize}
+  % lindblad_demo.txt [5] (about 50 jumps per trajectory); chi: purification_demo.txt [4]
+  % (grand canonical, beta = 4 and 8)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Physical route: one ancilla as the bath}
+  \centering
+  \includegraphics[width=0.45\textwidth]{figures/lindblad_ancilla}
+  \par\raggedright\small
+  Ding--Zhan--Preskill--Lin: couple a qubit at a random frequency $\omega$ with strength
+  $\alpha$ and filter width $\sigma$, then reset it. One weak step approximates $e^{\alpha^2\Lv}$.
+  \begin{itemize}
+    \item For one resonant exchange with equal matrix elements, set
+      $p_1/(1-p_1)=\gamma(\omega)/\gamma(-\omega)=e^{-\beta\omega}$.
+      At $\beta\omega=2$, prepare $\ket1$ with probability $p_1=1/(1+e^2)\simeq0.1192$.
+    \item Resolution $1/\sigma$ can mix nearby transitions. Increase $\sigma$ and
+      compare the steady state with ED.
+    \item Number-conserving jumps cannot turn a fixed-$N$ input into a grand-canonical mixture.
+  \end{itemize}
+  % Single-transition example: p_up = gamma_up / (gamma_up + gamma_down), frame 3.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Knobs and pitfalls}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.5cm}
+      >{\raggedright\arraybackslash}p{6.1cm}@{}}
+    \toprule
+    knob & typical & controls\\
+    \midrule
+    jumps $\{A\}$ & $X_j,Z_j$; fermions: hop$+n$ & ensemble, uniqueness, gap\\
+    rates $\gamma(\nu)$ & Metropolis (gap 1.66--1.98) & fixed point and speed\\
+    final time $t$ & 4--8 ($L=4$, $\epsilon=10^{-3}$)
+      & $D(t)\le\epsilon$; bound $\lambda^{-1}\ln[1/(2\epsilon\sqrt{\sigma_{\min}})]$\\
+    $dt$, cutoff, maxdim & as purification, $\chi$ of $2\beta$ & Trotter and truncation errors\\
+    trajectories $M$ & $10^3$--$10^4$ & statistical error $\propto1/\sqrt M$\\
+    \bottomrule
+  \end{tabular}
+  \small
+  \begin{itemize}
+    \item \textbf{Ensemble.} Conserved $N$ or $S^z$: one fixed point per sector, picked by
+      $\rho(0)$ (canonical). Grand canonical needs jumps that change $N$, and $\mu$ in $H$.
+    \item \textbf{Low $T$.} The gap can close (metastable sectors): converge $E(t)$ in $t$.
+    \item \textbf{Positivity.} Truncating $\kett\rho$ can break $\rho\ge0$: compare two cutoffs.
+    \item \textbf{Fermions.} Jordan--Wigner as in purification: strings
+      $\textcolor{fcol}{F}$ run through ancillas.
+  \end{itemize}
+  % gaps and bounds: lindblad_demo.txt [2]; M: [5]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}[fragile]{In the code: an outline (not implemented)}
+\begin{lstlisting}
+struct Lindblad <: ThermalMethod  # OUTLINE ONLY: not in the package; new names are proposals
+    jumps::Symbol; rate::Symbol; tmax::Float64    # e.g. :davies, :metropolis, 8.0
+    dt::Float64; cutoff::Float64; maxdim::Int     # chi of |rho>>: purified state at 2 beta
+end
+function simulate(m::Lindblad, model::AbstractModel, betas; ensemble=GrandCanonical(), kw...)
+    check_ensemble(model, ensemble); betas = check_betas(betas); E = similar(betas)
+    for (k, beta) in enumerate(betas)
+        rho = infinite_temperature_state(model, ensemble).psi     # |1>> on P1 A1 P2 A2 ...
+        rho = evolve(lindblad_gates(model, m, beta), rho, m.tmax)  # new: exp(tmax L) |1>>
+        E[k] = trace_expect(rho, model)     # new: <<1|H x 1|rho>> / <<1|rho>> / L
+    end
+    td = ThermalData(method_label(m), betas; meta=standard_meta(m, model, ensemble))
+    setcolumn!(td, "energy", E); return td
+end
+\end{lstlisting}
+  \footnotesize
+  \textbf{Exists:} \texttt{ThermalMethod}, \texttt{ThermalData},
+  \texttt{infinite\_temperature\_state}, \texttt{trotter\_step}. \textbf{To write:} gates
+  $e^{dt\,\Lv}$ on $\Ph_j\An_j\Ph_{j+1}\An_{j+1}$, the real-time loop, the trace
+  $\brat{\one}O\kett{\rho}$.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Summary: purification, METTS and Lindblad}
+  \comparisontable{3}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,98 @@
+% Shared preamble of the FiniteTemperatureMPS tutorials (overview, ED, purification, METTS, Lindblad).
+% Each deck starts with
+%   \documentclass[aspectratio=169,11pt]{beamer}
+%   \input{preamble}
+% P_j blue, A_j orange, Jordan--Wigner string red; Okabe--Ito colors as in the figures.
+\usetheme[block=fill]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+
+% Title page: the metropolis minipage is \paperheight tall, an overfull \vbox under pdflatex.
+\makeatletter
+\setbeamertemplate{title page}{%
+  \begin{minipage}[c][\textheight][c]{\textwidth}
+    \usebeamertemplate*{title}
+    \ifx\insertsubtitle\@empty\else\usebeamertemplate*{subtitle}\fi
+    \usebeamertemplate*{title separator}
+    \ifx\insertdate\@empty\else\usebeamertemplate*{date}\fi
+  \end{minipage}}
+\makeatother
+
+\definecolor{pcol}{HTML}{0072B2}    % physical sites P_j
+\definecolor{acol}{HTML}{E69F00}    % ancillas A_j
+\definecolor{fcol}{HTML}{D55E00}    % Jordan--Wigner string
+\definecolor{gcol}{HTML}{009E73}    % evolution (figures)
+\definecolor{ecol}{HTML}{CC79A7}    % entangled pairs (figures)
+\definecolor{srccol}{HTML}{6B7178}  % source notes
+\colorlet{atext}{acol!80!black}
+
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\braket}[2]{\langle #1\vert #2\rangle}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\up}{{\uparrow}}
+\newcommand{\dn}{{\downarrow}}
+\newcommand{\Ph}{{\color{pcol}P}}
+\newcommand{\An}{{\color{atext}A}}
+\newcommand{\one}{\mathbf{1}}
+% tutorial additions
+\newcommand{\Lv}{\mathcal{L}}                         % Lindbladian
+\newcommand{\kett}[1]{\lvert #1\rangle\!\rangle}      % vectorized operator
+\newcommand{\brat}[1]{\langle\!\langle #1\rvert}
+\newcommand{\taui}{\tau_{\mathrm{int}}}
+\newcommand{\tmix}{t_{\mathrm{mix}}}
+% where a number comes from (script output section, or a validated run)
+\newcommand{\source}[1]{\par\smallskip{\scriptsize\color{srccol}Numbers: #1}}
+% The numerical summary on each slide also stands alone without local run outputs.
+\newcommand{\resultplot}[2]{%
+  \IfFileExists{#2.pdf}{{\centering\includegraphics[width=#1\textwidth]{#2.pdf}\par}}{}}
+
+% Julia listings (ASCII only)
+\lstdefinelanguage{julia}{
+  morekeywords={using,import,struct,mutable,abstract,type,function,end,for,in,if,else,elseif,
+    return,let,const,begin,while,do,where},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+\lstset{language=julia, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{pcol},
+  commentstyle=\color{srccol}, stringstyle=\color{atext}, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, upquote=true, aboveskip=2pt, belowskip=2pt}
+
+% Purification vs METTS vs Lindblad: the same table closes every deck.
+% #1 = column to highlight (1 purification, 2 METTS, 3 Lindblad)
+\newcommand{\comparisontable}[1]{%
+  \begingroup\scriptsize\renewcommand{\arraystretch}{1.12}\setlength{\tabcolsep}{4pt}%
+  \newcommand{\hl}[2]{\ifnum#1=##1 \textbf{\color{pcol}##2}\else\textbf{##2}\fi}%
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}
+      >{\raggedright\arraybackslash}p{3.7cm}
+      >{\raggedright\arraybackslash}p{3.7cm}
+      >{\raggedright\arraybackslash}p{3.7cm}@{}}
+    \toprule
+    & \hl{1}{Purification} & \hl{2}{METTS} & \hl{3}{Lindblad} \\
+    \midrule
+    state & one pure state on $2L$ sites ($\Ph+\An$)
+      & $N$ pure states on $L$ sites, from product states
+      & $\rho(t)$: vectorized on $2L$ sites, or $M$ trajectories \\
+    evolution & imaginary time $e^{-\beta H/2}$: TEBD, SwapTEBD or TDVP
+      & the same per sample, then collapse
+      & real time, $e^{t\Lv}$ \\
+    $\chi$ at low $T$ & $\sim\chi_{\mathrm{GS}}^2$ & $\sim\chi_{\mathrm{GS}}$
+      & vectorized: purification at $2\beta$ \\
+    statistical error & none & $\sigma\sqrt{2\taui/N}$; $K$ chains, $\hat R$ & none; trajectories: $\propto1/\sqrt{M}$ \\
+    systematic error & Trotter $O(d\beta^2)$, truncation & same per sample, warm-up ($\propto L^2$);
+      heavy tails at low $T$
+      & $e^{-\lambda t}$ (gap $\lambda$); jump design \\
+    ensemble & canonical (copy) or grand canonical (partner)
+      & $z$ or pair collapse: canonical; $x/z$: grand canonical & set by the jump operators \\
+    $\ln Z$, $S$, $F$ & directly, from the norms & only by integrating $E(\beta)$ & no \\
+    best for & high and intermediate $T$; thermodynamics & low $T$, long chains, cylinders;
+      independent check
+      & thermalization dynamics; quantum algorithms \\
+    package & \texttt{Purification(...)} & \texttt{METTS(...)} & not implemented (outline) \\
+    \bottomrule
+  \end{tabular}\endgroup}

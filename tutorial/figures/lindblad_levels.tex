@@ -1,0 +1,27 @@
+% Detailed balance for one pair of eigenstates (used in lindblad_tutorial.tex, frame "Davies
+% generator"): the transition up by the Bohr frequency nu = E_m - E_n > 0 has rate gamma(nu), the
+% transition down has rate gamma(-nu). The relation gamma(nu) = e^{-beta nu} gamma(-nu) is on the slide.
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures lindblad_levels.tex
+%   cp ../_build/figures/lindblad_levels.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\yl{0.3}
+\def\yu{2.1}
+\draw[spin, line width=1.4pt] (0,\yl) -- (3.0,\yl);
+\draw[spin, line width=1.4pt] (0,\yu) -- (3.0,\yu);
+\node[font=\footnotesize, anchor=east] at (-0.08,\yl) {$|n\rangle$};
+\node[font=\footnotesize, anchor=east] at (-0.08,\yu) {$|m\rangle$};
+% heating (up) and cooling (down)
+\draw[draw=fcol, line width=1.4pt, -{Stealth[length=6pt, width=6pt]}] (0.85,{\yl+0.08}) -- (0.85,{\yu-0.08});
+\draw[draw=pcol, line width=1.4pt, -{Stealth[length=6pt, width=6pt]}] (2.0,{\yu-0.08}) -- (2.0,{\yl+0.08});
+\node[font=\footnotesize, text=fcol, anchor=east] at (0.75,{(\yl+\yu)/2}) {$\gamma(\nu)$};
+\node[font=\footnotesize, text=pcol, anchor=west] at (2.1,{(\yl+\yu)/2}) {$\gamma(-\nu)$};
+% Bohr frequency
+\draw[notecol, line width=0.7pt, {Stealth[length=4pt]}-{Stealth[length=4pt]}] (3.45,\yl) -- (3.45,\yu);
+\node[font=\footnotesize, text=notecol, anchor=west] at (3.52,{(\yl+\yu)/2}) {$\nu$};
+\end{tikzpicture}
+\end{document}

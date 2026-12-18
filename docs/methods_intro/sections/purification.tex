@@ -1,0 +1,138 @@
+% Purification section. Own labels start with "pur:".
+\section{Purification}\label{sec:purification}
+
+Purification stores the Gibbs state as a pure state of the system and an ancilla copy of it, an
+MPS on $2L$ sites, and cools it from $\beta=0$ by imaginary-time
+evolution~\cite{Verstraete2004,Zwolak2004,Feiguin2005} (Fig.~\ref{fig:overview}, left).
+
+\subsection{Core idea}\label{sec:pur:idea}
+
+Every physical site $P_j$ gets an ancilla site $A_j$ of the same dimension $d$. Let $\Pi$ project
+onto the ensemble ($\Pi=1$ grand canonically, the sector projector canonically) and
+$D_{\mathrm{ens}}=\Tr\Pi$ be its dimension. We start from a normalized $\ket{\psi(0)}$ whose
+reduced state on $P$ is maximally mixed in the ensemble and evolve it with $H$ acting on $P$ only:
+\begin{equation}
+  \Tr_A\ket{\psi(0)}\bra{\psi(0)}=\frac{\Pi}{D_{\mathrm{ens}}},\qquad
+  \ket{\psi(\beta)}=\bigl(e^{-\beta H/2}\otimes 1_A\bigr)\ket{\psi(0)} .
+  \label{eq:pur:def}
+\end{equation}
+Since $e^{-\beta H/2}$ does not act on $A$ and commutes with $\Pi$,
+\begin{equation}
+  \Tr_A\ket{\psi(\beta)}\bra{\psi(\beta)}
+  =e^{-\beta H/2}\,\frac{\Pi}{D_{\mathrm{ens}}}\,e^{-\beta H/2}
+  =\frac{\Pi\,e^{-\beta H}}{D_{\mathrm{ens}}} ,
+  \label{eq:pur:trace}
+\end{equation}
+which is $\rho(\beta)$ of Eq.~\eqref{eq:gibbs}, restricted to the ensemble, up to normalization.
+Hence, for any operator $O$ on $P$,
+\begin{equation}
+  \expval{O}_\beta=\frac{\bra{\psi(\beta)}O\ket{\psi(\beta)}}{\braket{\psi(\beta)}{\psi(\beta)}},
+  \qquad
+  Z(\beta)=D_{\mathrm{ens}}\braket{\psi(\beta)}{\psi(\beta)} :
+  \label{eq:pur:obs}
+\end{equation}
+thermal averages become pure-state expectation values. The MPS orders the sites
+$P_1A_1P_2A_2\ldots$, so the DMRG and TEBD machinery applies unchanged.
+
+The $\beta=0$ state pairs each physical configuration $x=(x_1,\ldots,x_L)$ with an ancilla
+configuration:
+\begin{align}
+  \text{grand canonical:}\quad
+  \ket{\psi(0)}&=\bigotimes_{j=1}^{L}\frac{1}{\sqrt d}\sum_{s=1}^{d}\ket{s}_{P_j}\ket{\bar s}_{A_j},
+  \label{eq:pur:psi0gc}\\
+  \text{canonical:}\quad
+  \ket{\psi(0)}&=D_{\mathrm{ens}}^{-1/2}\sum_{x\in\mathcal S}\ket{x}_P\ket{x}_A .
+  \label{eq:pur:psi0c}
+\end{align}
+In Eq.~\eqref{eq:pur:psi0gc}, $\bar s$ is the spin-flip or particle--hole partner of $s$, so every
+pair $P_jA_j$, hence $P+A$, has a fixed total charge and U(1) quantum numbers apply, while $P$
+alone covers all $d^L$ states; the bond dimension is 1 between pairs. In
+Eq.~\eqref{eq:pur:psi0c}, $\mathcal S$ is the set of configurations of the sector, each paired
+with an identical copy, and the charges of $P$ and of $A$ are fixed separately; tracing out $A$
+leaves the equal mixture of the $D_{\mathrm{ens}}$ sector states, e.g.\
+$\binom{L}{N_\uparrow}\binom{L}{N_\downarrow}=4900$ for the Hubbard chain ($L=8$, $U=4$) at half
+filling~\cite{Nocera2016,Barthel2016}. The canonical $\ket{\psi(0)}$ is an exact MPS whose bond
+dimension is at most $d$ times the number of values the charge of $x_1\ldots x_j$ can take.
+Separate quantum numbers for $P$ and $A$ keep truncation from leaking weight out of the sector
+($\expval{(Q-Q_0)^2}\le2.8\times10^{-14}$ for every conserved charge $Q$ in our runs). For fermions the
+ancillas are fermionic modes too: in the order $P_1A_1P_2A_2\ldots$, the Jordan--Wigner strings of
+$H$ and of every measured operator include the ancillas between their sites. Since $H$ conserves
+the ancilla occupations, these strings only change signs within each ancilla configuration, and
+the averages are correct as long as $H$ and all measured operators treat them alike.
+
+\subsection{Essential steps}\label{sec:pur:steps}
+
+\begin{steps}
+\item \textbf{Initialize.} Build $\ket{\psi(0)}$ of Eq.~\eqref{eq:pur:psi0gc}
+  or~\eqref{eq:pur:psi0c} exactly and set $\ln Z(0)=\ln D_{\mathrm{ens}}$.
+\item \textbf{Evolve.} Advance $\beta\to\beta+\dbeta$ (steps are shortened to land on each
+  requested $\beta$) with the symmetric second-order Trotter splitting of $H=\sum_{k=1}^K h_k$,
+  $e^{-\dbeta H/2}\approx\prod_{k=1}^{K}e^{-\dbeta h_k/4}\prod_{k=K}^{1}e^{-\dbeta h_k/4}$,
+  applied as TEBD gates~\cite{Vidal2004}; a term of range $r$ gives a gate on $w=2r+1$ MPS sites,
+  the ancillas in between included. For long-range bonds (ladders, cylinders) $w$ grows; swap gates
+  keep all gates two-site, and TDVP with basis expansion~\cite{Paeckel2019} handles any range.
+\item \textbf{Truncate and normalize.} Each SVD discards the smallest Schmidt weights up to a total
+  $\varepsilon$ and keeps at most $\chi_{\max}$ states. After each step, normalize,
+  $\ket{\psi_{n+1}}=e^{-\dbeta H/2}\ket{\psi_n}/\nu_n$ with
+  $\nu_n=\lVert e^{-\dbeta H/2}\ket{\psi_n}\rVert$, and accumulate
+  $\ln Z=\ln D_{\mathrm{ens}}+2\sum_n\ln\nu_n$.
+\item \textbf{Measure.} On the normalized state: $E=\bra{\psi}H\ket{\psi}/L$, local observables
+  and correlation functions,
+  $C=\beta^2\bigl(\lVert H\ket{\psi}\rVert^2-\bra{\psi}H\ket{\psi}^2\bigr)/L$, $\ln Z$, and
+  $S=\ln Z+\beta\expval{H}_\beta$; all are reported per site.
+\item \textbf{Control the error.} Repeat the run with every step halved, and rerun it with a second
+  truncation (in our benchmarks a looser one, $\chi_{\max}/2$ and $100\varepsilon$), giving
+  $X'_{\dbeta/2}$. The result is the Richardson extrapolation, which cancels the
+  $\order{\dbeta^2}$ term; the error estimate adds the Richardson correction and the truncation
+  change:
+  \begin{equation}
+    X_R=\frac{4X_{\dbeta/2}-X_{\dbeta}}{3},\qquad
+    \Delta X=\frac{|X_{\dbeta/2}-X_{\dbeta}|}{3}+\bigl|X'_{\dbeta/2}-X_{\dbeta/2}\bigr| .
+    \label{eq:pur:richardson}
+  \end{equation}
+  For the entropy, whose two parts can cancel, the truncation term is
+  $|\delta\ln Z|/L+\beta|\delta E|$.
+\end{steps}
+
+\subsection{Cost and control parameters}\label{sec:pur:cost}
+
+A run takes $\beta/\dbeta$ steps of $\order{L}$ gates each; a dense gate on $w$ sites costs
+$\order{\chi^2d^{2w}+\chi^3d^{w+1}}$, a two-site or swap gate $\order{\chi^3d^3}$. The bond dimension grows
+with $\beta$ from its small value at $\beta=0$ ($d$ inside a pair and 1 between pairs, grand
+canonically). At low $T$
+and for a unique ground state, $\ket{\psi(\beta)}$ approaches the ground state on $P$ times its
+copy on $A$; every cut between pairs $P_jA_j$ cuts both copies, so $\chi\to\chiGS^2$.
+The control parameters are $\dbeta$ (Trotter error), and $\varepsilon$ and $\chi_{\max}$
+(truncation error). Where $\chi$ suffices, the method is accurate: $E$ is within
+$5.8\times10^{-7}$ on the Heisenberg chain with $L=12$ ($\chi=200$, 40\,s for all three runs) and
+within $2.0\times10^{-5}$ on the Hubbard chain ($L=8$, $U=4$; $\chi=500$, 7.4\,min). In the six
+cases with exact data, the error estimate was never below the actual error (for $E$, 1.3--67 times
+above it, median 14).
+
+\subsection{Limitations}\label{sec:pur:limits}
+
+\begin{limitations}
+\item \textbf{Trotter error.} The symmetric step equals $e^{-\dbeta H_{\mathrm{eff}}/2}$ with
+  $H_{\mathrm{eff}}=H+\order{\dbeta^2}$, so every observable has an $\order{\dbeta^2}$ bias: on the
+  Heisenberg chain with $L=12$, single runs at $\dbeta=0.25$, $0.125$, $0.0625$ are off by
+  $5.2\times10^{-5}$, $1.3\times10^{-5}$, $3.3\times10^{-6}$. Richardson extrapolation removes
+  the leading term.
+\item \textbf{Truncation floor.} Averages are first order in the discarded amplitude
+  ($\sqrt\varepsilon$ per truncation, more where $\chi_{\max}$ binds), so the error levels off at
+  a floor that neither $\dbeta\to0$ nor Richardson removes. On the same chain it is
+  $(1$--$7)\sqrt{\varepsilon}$: $6.6\times10^{-4}$, $4.0\times10^{-5}$, $2.4\times10^{-6}$,
+  $1.4\times10^{-7}$, $1.2\times10^{-8}$ for $\varepsilon=10^{-8},10^{-10},\ldots,10^{-16}$
+  (Richardson-extrapolated). Hence start from $\varepsilon\lesssim(\text{target error})^2$ and
+  check convergence in $\varepsilon$ and $\chi_{\max}$.
+\item \textbf{Bond dimension at low $T$.} Because $\chi\to\chiGS^2$, purification needs 4--14 times
+  the $\chi$ of METTS in our benchmarks. The $4\times2$ Hubbard ladder runs at the cap $\chi=2048$
+  from $\beta=0.25$ on and stops at $\beta=2$ (error $1.3\times10^{-3}$), whereas METTS reaches
+  $\beta=4$.
+\item \textbf{Width.} On $L_x=4$ cylinders of circumference $L_y$, the $\chi$ needed for an error
+  of $10^{-3}$ grows as $e^{cL_y}$, by a factor 2.1--3.5 per unit of $L_y$ (larger at lower $T$).
+  With $\chi\le256$ ($512$ at $L_y=4$) and at most 6\,min per run, this error is reached up to
+  $\beta=3$--$4$ for $L_y=2,3$, $\beta=1$--$2$ for $L_y=4$ and $\beta=0.5$ for $L_y=5$.
+\item \textbf{Cost linear in $\beta$.} The number of steps is $\beta/\dbeta$ (80 for $\beta=8$
+  at $\dbeta=0.1$), and the late steps are the most expensive because $\chi$ is largest there;
+  XTRG needs only $\log_2(\beta/\tau_0)$ steps (Sec.~\ref{sec:xtrg}).
+\end{limitations}

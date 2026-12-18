@@ -1,0 +1,107 @@
+% Methods overview: the key idea of purification, METTS and XTRG, one panel each (for an opening
+% slide; the title, the Hamiltonian and the references go on the slide):
+%   Purification  every physical site P gets an ancilla A; at beta = 0 each P-A pair is maximally
+%                 entangled; e^{-beta H/2} acts on P only; tracing out A leaves rho_P ~ e^{-beta H}.
+%   METTS         product state |i> -> e^{-beta H/2} -> METTS |phi(i)> (measured) -> collapse to
+%                 the next product state -> ...; <O> is the average over this Markov chain.
+%   XTRG          the MPO rho(b) is multiplied by itself, rho(2b) = rho(b)^dagger rho(b), and
+%                 compressed; n squarings of rho(tau_0) reach beta = 2^n tau_0.
+% Each panel reads top -> bottom (green: one step in imaginary time), and back up along the gray
+% loop where the method iterates. The PDF is 13.9 cm x 5.1 cm: use \includegraphics[width=\textwidth].
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures methods_overview.tex
+%   cp ../_build/figures/methods_overview.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\colorlet{gtext}{gcol!80!black}
+\tikzset{
+  mpo/.style={rectangle, rounded corners=2pt, minimum size=0.38cm, inner sep=0pt,
+    line width=0.9pt, draw=gtext, fill=gcol!16},
+  coolarrow/.style={flowarrow, draw=gtext},
+}
+% ---- geometry (cm), in the coordinates of one panel ------------------------------------------
+\def\W{4.4}      % panel width (panels at x = 0, 4.7, 9.4)
+\def\H{4.95}     % panel height
+\def\ds{0.56}    % site spacing
+\def\uo{1.25}    % first of the four sites
+\def\uc{2.09}    % centre of the four sites, \uo + 1.5\ds
+\def\ul{3.3}     % state labels (west anchor)
+\def\yT{3.7}     % centre of the top state
+\def\yB{1.5}     % centre of the bottom state
+\def\dP{0.4}     % purification: P row at y + \dP, A row at y - \dP
+% ---- parts shared by the panels --------------------------------------------------------------
+% background and method name: #1 name
+\newcommand{\panelframe}[1]{%
+  \fill[panelbg, rounded corners=4pt] (0,0) rectangle (\W,\H);
+  \node[heading] at (0.18,4.62) {\textbf{#1}};}
+% label right of a state: #1 y, #2 label
+\newcommand{\statelabel}[2]{\node[anchor=west, font=\footnotesize] at (\ul,{#1}) {#2};}
+% the step in imaginary time from the top to the bottom state: #1 label
+\newcommand{\cool}[1]{%
+  \draw[coolarrow] (\uc,2.95) -- (\uc,2.25);
+  \node[anchor=west, font=\footnotesize, text=gtext] at ({\uc+0.1},2.6) {#1};}
+% the loop from the bottom state back to the top state: #1 label
+\newcommand{\loopback}[1]{%
+  \draw[flowarrow] ({\uo-0.3},\yB) to[out=180, in=180, looseness=1] ({\uo-0.3},\yT);
+  \node[anchor=west, font=\footnotesize, text=notecol] at (0.45,{(\yT+\yB)/2}) {#1};}
+% one line at the bottom of a panel
+\newcommand{\panelnote}[1]{\node[note, anchor=base west] at (0.18,0.3) {#1};}
+% purification ladder centred at y = #1; #2 pair-link color, #3 = 1 draws bonds between the P sites
+\newcommand{\ladder}[3]{%
+  \ifnum#3=1 \draw[mpsbond] (\uo,{#1+\dP}) -- ({\uo+3*\ds},{#1+\dP}); \fi
+  \foreach \k in {0,...,3}{
+    \pgfmathsetmacro{\xs}{\uo+\k*\ds}
+    \draw[pairlink, draw=#2] (\xs,{#1+\dP-0.22}) -- (\xs,{#1-\dP+0.22});
+    \node[psite] at (\xs,{#1+\dP}) {};
+    \node[asite] at (\xs,{#1-\dP}) {};
+  }
+  \node[anchor=east, font=\footnotesize, text=pcol] at ({\uo-0.32},{#1+\dP}) {$P$};
+  \node[anchor=east, font=\footnotesize, text=atext] at ({\uo-0.32},{#1-\dP}) {$A$};}
+% XTRG: an MPO (four tensors with an upper and a lower leg each) centred at y = #1
+\newcommand{\mporow}[1]{%
+  \draw[mpsbond] (\uo,{#1}) -- ({\uo+3*\ds},{#1});
+  \foreach \k in {0,...,3}{
+    \draw[mpsleg] ({\uo+\k*\ds},{#1-0.37}) -- ({\uo+\k*\ds},{#1+0.37});
+    \node[mpo] at ({\uo+\k*\ds},{#1}) {};
+  }}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+% ---- purification: one pure state on P + A ---------------------------------------------------
+\begin{scope}
+\panelframe{Purification}
+\ladder{\yT}{ecol}{0}        % beta = 0: maximally entangled P-A pairs, no bonds between pairs
+\ladder{\yB}{ecol!55}{1}     % beta > 0: the P sites are correlated, the pairs less entangled
+\statelabel{\yT}{$|\psi(0)\rangle$}
+\statelabel{\yB}{$|\psi(\beta)\rangle$}
+\cool{$e^{-\beta H/2}$ {\color{notecol}on $P$}}
+\panelnote{trace out $A$: $\rho_P\propto e^{-\beta H}$}
+\end{scope}
+% ---- METTS: a Markov chain of pure states ----------------------------------------------------
+\begin{scope}[xshift=4.7cm]
+\panelframe{METTS}
+\foreach \k in {0,...,3} \node[psite] (m\k) at ({\uo+\k*\ds},\yT) {};   % product state |i>
+\up{m0}{0} \dn{m1}{0} \dn{m2}{0} \up{m3}{0}
+\draw[mpsbond] (\uo,\yB) -- ({\uo+3*\ds},\yB);                          % entangled METTS
+\foreach \k in {0,...,3} \node[msite] at ({\uo+\k*\ds},\yB) {};
+\statelabel{\yT}{$|i\rangle$}
+\statelabel{\yB}{$|\phi(i)\rangle$}
+\cool{$e^{-\beta H/2}$}
+\loopback{collapse}
+\panelnote{average $\langle\phi(i)|O|\phi(i)\rangle$ over $i$}
+\end{scope}
+% ---- XTRG: square the density-matrix MPO -----------------------------------------------------
+\begin{scope}[xshift=9.4cm]
+\panelframe{XTRG}
+\mporow{\yT+0.3}             % rho(b) rho(b): the lower legs of the upper MPO meet the upper legs
+\mporow{\yT-0.3}             % of the lower one
+\mporow{\yB}
+\statelabel{\yT+0.3}{$\rho(b)$}
+\statelabel{\yT-0.3}{$\rho(b)$}
+\statelabel{\yB}{$\rho(2b)$}
+\cool{compress}
+\loopback{repeat}
+\panelnote{$n$ squarings of $\rho(\tau_0)$: $\beta=2^n\tau_0$}
+\end{scope}
+\end{tikzpicture}
+\end{document}

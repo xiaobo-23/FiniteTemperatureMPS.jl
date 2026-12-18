@@ -1,0 +1,55 @@
+% Purification layout (used in purification_tutorial.tex, frame "Setup: one ancilla per site"):
+%   (a) every physical site P_j gets an ancilla A_j; at beta = 0 each pair is maximally entangled
+%   (b) MPS order P1 A1 P2 A2 ...: the pair bond carries the Schmidt rank d of the pair state,
+%       the bond between pairs has dimension 1 (a product of pair states)
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures purification_layout.tex
+%   cp ../_build/figures/purification_layout.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\dx{0.85}
+% ---- (a) ladder --------------------------------------------------------------------------
+\def\xa{2.25}
+\def\yP{1.55}
+\def\yA{0.55}
+\node[heading] at (0,2.2) {\textbf{(a)}};
+\draw[lattice] (\xa,\yP) -- ({\xa+3*\dx},\yP);
+\foreach \k in {0,...,3}{
+  \draw[pairlink] ({\xa+\k*\dx},{\yP-0.22}) -- ({\xa+\k*\dx},{\yA+0.22});
+  \node[psite] (p\k) at ({\xa+\k*\dx},\yP) {};
+  \node[asite] (a\k) at ({\xa+\k*\dx},\yA) {};
+}
+\node[anchor=east, font=\footnotesize, text=pcol] at ({\xa-0.35},\yP) {physical $P_j$};
+\node[anchor=east, font=\footnotesize, text=atext] at ({\xa-0.35},\yA) {ancilla $A_j$};
+
+\draw[flowarrow] ({\xa+3*\dx+0.55},{(\yP+\yA)/2}) -- ++(1.0,0)
+  node[midway, above=3pt, font=\footnotesize, text=notecol] {MPS order};
+
+% ---- (b) MPS row P1 A1 P2 A2 ... ---------------------------------------------------------
+\def\xb{6.75}
+\def\db{0.97}
+\def\yb{0.75}
+\def\yl{1.32}
+\node[heading] at ({\xb-0.4},2.2) {\textbf{(b)}};
+\foreach \k in {0,...,7}{
+  \draw[mpsleg] ({\xb+\k*\db},\yb) -- ({\xb+\k*\db},\yl);
+}
+\foreach \j in {0,...,3}{
+  \pgfmathsetmacro{\xp}{\xb+2*\j*\db}
+  \draw[pairlink] ({\xp+0.22},\yb) -- ({\xp+\db-0.22},\yb);
+  \ifnum\j<3
+    \draw[leg, line width=0.9pt, dash pattern=on 2pt off 2pt] ({\xp+\db+0.22},\yb) -- ({\xp+2*\db-0.22},\yb);
+  \fi
+  \node[psite] at (\xp,\yb) {};
+  \node[asite] at ({\xp+\db},\yb) {};
+  \pgfmathtruncatemacro{\jj}{\j+1}
+  \node[font=\footnotesize, text=pcol, anchor=base] at (\xp,0.1) {$P_{\jj}$};
+  \node[font=\footnotesize, text=atext, anchor=base] at ({\xp+\db},0.1) {$A_{\jj}$};
+}
+\node[font=\scriptsize, text=ecol!70!black, anchor=base] at ({\xb+0.5*\db},{\yb+0.2}) {$\chi{=}d$};
+\node[font=\scriptsize, text=leg, anchor=base] at ({\xb+1.5*\db},{\yb+0.2}) {$\chi{=}1$};
+\end{tikzpicture}
+\end{document}

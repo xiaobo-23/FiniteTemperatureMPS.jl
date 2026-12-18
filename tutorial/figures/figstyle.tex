@@ -1,0 +1,50 @@
+% Shared style of the tutorial figures (standalone TikZ). Each figure does
+%   \documentclass[border=2pt]{standalone}
+%   \input{figstyle}
+% Colors match the physical, ancilla and fermion-string labels in the decks.
+% Figures are at most 14 cm wide (the text width of a 16:9 metropolis frame), so their fonts
+% match the slides at width=\textwidth (or at their natural size in a column).
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{sansmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,decorations.pathmorphing,decorations.pathreplacing}
+
+% Okabe--Ito colors, one per role
+\definecolor{pcol}{HTML}{0072B2}    % physical sites P_j (ket index)
+\definecolor{acol}{HTML}{E69F00}    % ancillas A_j (bra index)
+\definecolor{ecol}{HTML}{CC79A7}    % entangled P_j--A_j pair
+\definecolor{gcol}{HTML}{009E73}    % evolution
+\definecolor{fcol}{HTML}{D55E00}    % Jordan--Wigner string
+\definecolor{bond}{HTML}{A9AFB7}    % lattice bonds
+\definecolor{leg}{HTML}{5E656E}     % MPS bonds and legs
+\definecolor{spin}{HTML}{24272B}
+\definecolor{flow}{HTML}{8A9099}
+\definecolor{panelbg}{HTML}{F4F5F7}
+\definecolor{notecol}{HTML}{3E4348}
+\colorlet{atext}{acol!80!black}
+
+\tikzset{
+  psite/.style={circle, minimum size=0.44cm, inner sep=0pt, line width=0.9pt, draw=pcol, fill=pcol!12},
+  asite/.style={circle, minimum size=0.44cm, inner sep=0pt, line width=0.9pt, draw=acol!80!black, fill=acol!20},
+  msite/.style={circle, minimum size=0.44cm, inner sep=0pt, line width=0.9pt, draw=gcol!80!black, fill=gcol!16},
+  lattice/.style={draw=bond, line width=1.4pt},
+  pairlink/.style={draw=ecol, line width=1.2pt, decorate,
+    decoration={snake, amplitude=0.5mm, segment length=1.9mm, pre length=0.6mm, post length=0.6mm}},
+  flowarrow/.style={draw=flow, line width=1.6pt, -{Stealth[length=6pt, width=6.5pt]}},
+  thinarrow/.style={draw=flow, line width=1.1pt, -{Stealth[length=4.5pt, width=5pt]}},
+  heading/.style={anchor=base west, inner sep=0pt, font=\small},
+  formula/.style={anchor=base, inner sep=0pt, font=\small},
+  note/.style={inner sep=0pt, font=\footnotesize, text=notecol, align=left},
+  spinarrow/.style={draw=spin, line width=1.1pt, -{Stealth[length=3.3pt, width=3.6pt]}},
+  mpsleg/.style={draw=leg, line width=1.1pt},
+  mpsbond/.style={draw=leg, line width=1.15pt},
+  gate/.style={fill=gcol!16, draw=gcol, line width=0.9pt, rounded corners=3pt},
+}
+
+% Spin arrows inside a site node: #1 node, #2 horizontal offset (cm)
+\newcommand{\up}[2]{\draw[spinarrow] ($(#1)+(#2,-0.135)$) -- ++(0,0.27);}
+\newcommand{\dn}[2]{\draw[spinarrow] ($(#1)+(#2,0.135)$) -- ++(0,-0.27);}
+\newcommand{\rt}[1]{\draw[spinarrow] ($(#1)+(-0.135,0)$) -- ++(0.27,0);}
+\newcommand{\lt}[1]{\draw[spinarrow] ($(#1)+(0.135,0)$) -- ++(-0.27,0);}

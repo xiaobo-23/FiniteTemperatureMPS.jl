@@ -1,0 +1,39 @@
+% Shared preamble for methods_intro.tex.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,
+            urlcolor=blue!50!black]{hyperref}
+
+\graphicspath{{../../tutorial/figures/}{figures/}}
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+
+% Notation shared by all sections.
+\newcommand{\ket}[1]{\lvert #1 \rangle}
+\newcommand{\bra}[1]{\langle #1 \rvert}
+\newcommand{\braket}[2]{\langle #1 \vert #2 \rangle}
+\newcommand{\expval}[1]{\langle #1 \rangle}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\order}[1]{\mathcal{O}(#1)}
+\newcommand{\dbeta}{\delta\beta}
+\newcommand{\Neff}{N_{\mathrm{eff}}}
+\newcommand{\tauint}{\tau_{\mathrm{int}}}
+\newcommand{\chiGS}{\chi_{\mathrm{GS}}}
+
+% List environments used by every method section.
+\newenvironment{steps}{\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]}{\end{enumerate}}
+\newenvironment{limitations}{\begin{itemize}[leftmargin=*]}{\end{itemize}}
+
+% Cite the apsrev4-2 control entry (in refs.bib) the way REVTeX does, without \nocite.
+\makeatletter
+\AtBeginDocument{\immediate\write\@auxout{\string\citation{apsrev42Control}}}
+\makeatother

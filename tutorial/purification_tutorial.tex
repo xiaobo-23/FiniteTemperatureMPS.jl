@@ -1,0 +1,577 @@
+% purification_tutorial.tex -- FiniteTemperatureMPS tutorial 3/5: thermal states by purification.
+%
+% Frames:
+%    1  Title
+%    2  Goal: a thermal state as one pure state
+%    3  Setup: one ancilla per site
+%    4  Infinite temperature: two ensembles
+%    5  Cooling: observables, ln Z and S
+%    6  Lattices: the MPS order
+%    7  One step d(beta): a sweep and back (TEBD)
+%    8  TEBD, SwapTEBD or TDVP
+%    9  TDVP needs the global Krylov expansion
+%   10  Trotter error: second order, ratio 4
+%   11  Step error in practice: the beta grid matters
+%   12  Truncation error
+%   13  Entanglement and bond dimension
+%   14  Convergence protocol
+%   15  Checks without a reference
+%   16  Pitfalls
+%   17  Benchmarks: step error on B1 (figure ../benchmarks/plots/dbeta_B1.pdf)
+%   18  Benchmarks: truncation on B1 (figure ../benchmarks/plots/truncation_B1.pdf)
+%   19  Benchmarks: every case
+%   20  In the code
+%   21  Summary: the methods side by side
+%
+% Numbers (every number on a slide has a % comment naming its source):
+%   scripts/output/purification_demo.txt    exact purified states, Heisenberg chain L = 10 (no package)
+%   scripts/output/purification_checks.txt  the package's convergence_check / consistency_check on B1
+%   scripts/output/evolver_demo.txt         TEBD vs TDVP, Krylov expansion (Cylinder(3,3), B2)
+%   ../benchmarks/results/*.dat, summary.txt   benchmark runs (benchmarks/run.jl, collect.jl); B2, B5, B6, B7, B9
+%                                            imported from ../examples/output/purification_B*.dat
+%   ../examples/output/purification_benchmarks.txt   per-case settings, chi, times of the imported runs
+%   ../data/reference/B5.dat                ED reference of B5
+%   ../src/methods/purification.jl          header: gate sizes, :auto rule, timings per step
+%
+% Build (in this folder; aux files go to _build/):
+%   latexmk -pdf -interaction=nonstopmode -outdir=_build purification_tutorial.tex
+% or ./build.sh (all figures and decks).
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{preamble}
+
+\title{Thermal states with MPS: purification}
+\subtitle{FiniteTemperatureMPS tutorial 3/5}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Goal: a thermal state as one pure state}
+  \begin{block}{Purification}
+    \[
+      \rho(\beta)=\Tr_{\An}\ket{\psi(\beta)}\bra{\psi(\beta)}=\frac{e^{-\beta H}}{Z},
+      \qquad
+      \ket{\psi(\beta)}\propto e^{-\beta H/2}\ket{\psi_0}
+    \]
+    One ancilla $\An_j$ per physical site $\Ph_j$; $H$ acts on the $\Ph_j$ only.
+  \end{block}
+  \begin{itemize}
+    \item $\langle O\rangle_\beta=\Tr(O\,e^{-\beta H})/Z=\bra{\psi(\beta)}O\ket{\psi(\beta)}$: one
+      deterministic MPS run on $2L$ sites, no sampling.
+    \item Cooling visits every $\beta$ on the way: $\beta=8$ at $d\beta=0.05$ is 160 steps.
+    \item The norm gives $\ln Z$, hence $S$ and $F$.
+    \item Best at high and intermediate $T$: as $T\to0$, $\chi$ grows towards
+      $\chi_{\mathrm{GS}}^2$.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Setup: one ancilla per site}
+  \includegraphics[width=\textwidth]{figures/purification_layout}
+  \begin{block}{Key fact: an orthonormal record on the ancillas kills the coherences}
+    If $\ket{\psi}=\sum_x c_x\ket{x}_{\Ph}\ket{r_x}_{\An}$ with $\braket{r_y}{r_x}=\delta_{xy}$:
+    \[
+      \Tr_{\An}\ket{\psi}\bra{\psi}
+      =\sum_{x,y}c_x c_y^*\,\ket{x}\bra{y}\,\braket{r_y}{r_x}
+      =\sum_x |c_x|^2\,\ket{x}\bra{x}.
+    \]
+    Weights $|c_x|^2=1/D$ on $D$ states give $\Pi/D$: infinite temperature on their span.
+  \end{block}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Infinite temperature: two ensembles}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Grand canonical: partner record}
+        \centering
+        $\displaystyle\ket{\psi_0}=\bigotimes_{j}\frac{1}{\sqrt d}\sum_{s}
+          \ket{s}_{\Ph_j}\ket{\bar s}_{\An_j}$
+        \begin{itemize}
+          \item $\bar s$: partner, $0\leftrightarrow\up\dn$, $\up\leftrightarrow\dn$.
+          \item Each pair has $N=2$, $S^z=0$: QNs conserved (a copy mixes $N=0,2,4$).
+          \item $D=d^L$. Hubbard: $\ln D/L=\ln4=1.386$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Canonical: copy record}
+        \centering
+        $\displaystyle\ket{\psi_0}=\frac{1}{\sqrt D}\sum_{x\in\text{sector}}
+          \ket{x}_{\Ph}\ket{x}_{\An}$
+        \begin{itemize}
+          \item $D=\binom{L}{N_\up}\binom{L}{N_\dn}$. $L=8$, $(4,4)$: $D=4900$,
+            $\ln D/L=1.062$.
+          \item Entangled: each bond carries the charge to its left. Built exactly by a
+            counting automaton.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \medskip
+  Both: $\rho_{\Ph}=\Pi/D$ and $\ln Z(0)=\ln D$; at $L=10$, $\max|\rho_{\Ph}-\Pi/D|\le10^{-18}$.
+  % purification_demo.txt [1], and [4] (canonical beta = 0: 6 Schmidt values)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Cooling: observables, $\ln Z$ and $S$}
+  \begin{itemize}
+    \item $H$ conserves the sector, $[H,\Pi]=0$. With
+      $\ket{\tilde\psi(\beta)}=e^{-\beta H/2}\ket{\psi_0}$ (unnormalized):
+      \[
+        \Tr_{\An}\ket{\tilde\psi}\bra{\tilde\psi}
+        =e^{-\beta H/2}\,\frac{\Pi}{D}\,e^{-\beta H/2}
+        =\frac{e^{-\beta H}\,\Pi}{D},
+        \qquad
+        \braket{\tilde\psi}{\tilde\psi}=\frac{Z}{D}.
+      \]
+    \item Normalize after every step $k$ and keep the norms $\|\tilde\psi_k\|$:
+      \[
+        \langle O\rangle=\frac{\bra{\tilde\psi}O\ket{\tilde\psi}}{\braket{\tilde\psi}{\tilde\psi}},
+        \qquad
+        \ln Z=\ln D+\sum_k\ln\|\tilde\psi_k\|^2,
+        \qquad
+        S=\ln Z+\beta E .
+      \]
+    \item $C=\beta^2(\langle H^2\rangle-\langle H\rangle^2)$, $\langle H^2\rangle=\|H\psi\|^2$
+      contracted exactly; $F=-\ln Z/\beta$.
+  \end{itemize}
+  \begin{block}{B5: Hubbard $L=8$, $U=4$, canonical $(4,4)$, exact}
+    $\ln Z/L=1.303,\ 1.847,\ 3.205,\ 6.165,\ 12.246$ at $\beta=0.5,1,2,4,8$, from $1.062$ at
+    $\beta=0$. It grows because $E<0$: at $\beta=0.5$, $S/L-\beta E/L=0.865+0.438=1.303$.
+  \end{block}
+  % ../data/reference/B5.dat (lnZ_ED; entropy_ED 0.86534639 and energy_ED -0.87527533 at beta = 0.5)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Lattices: the MPS order}
+  \centering
+  \includegraphics[width=0.74\textwidth]{figures/cylinder_ordering}
+  \par\smallskip
+  \raggedright\small
+  Any lattice is a path through its sites. A term of MPS range $r$ needs a gate on all $w$ MPS
+  sites it spans; the ancillas double $w$. Fermions: Jordan--Wigner strings, ancillas included.
+  % figure: evolver_demo [1] (Cylinder(3,3): nn_x range 3, nn_y range 2)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{One step $d\beta$: a sweep and back (TEBD)}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.45\textwidth}
+      \includegraphics[width=\linewidth]{figures/purification_sweep}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \small
+      \begin{enumerate}
+        \item Prepare $\ket{\psi_0}$; set $\ln Z=\ln D$.
+        \item $H=\sum_j h_j$, $h_j$: terms with leftmost site $j$. Gate
+          $g_j=e^{-d\beta\,h_j/4}$ on all sites $h_j$ spans; fermions: string
+          $\textcolor{fcol}{F}$ on the ancillas.
+        \item Apply $g_1\cdots g_{L-1}$, then $g_{L-1}\cdots g_1$. SVD-truncate after each gate.
+        \item Normalize; add $\ln\|\tilde\psi\|^2$ to $\ln Z$; measure.
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+  \medskip
+  \small
+  \textbf{Why second order.} With $\delta=d\beta/2$ the step is a palindrome,
+  $U(\delta)=e^{-\delta h_1/2}\cdots e^{-\delta h_{L-1}/2}\,e^{-\delta h_{L-1}/2}\cdots
+  e^{-\delta h_1/2}$. Hence $U(\delta)U(-\delta)=\one$, $\ln U$ is odd in $\delta$, and
+  $U=e^{-\delta H_{\mathrm{eff}}}$ with $H_{\mathrm{eff}}=H+O(\delta^2)$: the run is the exact
+  thermal state of $H_{\mathrm{eff}}$, error $O(d\beta^2)$ at fixed $\beta$.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{TEBD, SwapTEBD or TDVP}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \textbf{TEBD}: a dense $d^w\times d^w$ gate per window ($w$ sites).
+      \par
+      \textbf{SwapTEBD}: the same splitting, two-site gates only; distant sites are swapped
+      together and back. Any range; every swap truncates.
+      \par
+      \textbf{TDVP}: sweeps with the MPO of $H$; no Trotter error, 5--20$\times$ slower.
+      \par\medskip
+      \texttt{:auto}: TEBD if $d^w\le128$, else SwapTEBD (\texttt{meta["evolver\_rule"]}).
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \footnotesize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}lrl@{}}
+        \toprule
+        purification of & $d^w$ & \texttt{:auto} \\
+        \midrule
+        spin chain & $2^3$ & TEBD \\
+        Hubbard chain & $4^3$ & TEBD \\
+        spin ladder & $2^5$ & TEBD \\
+        spin cylinder $L_y=3$ & $2^7$ & TEBD \\
+        Hubbard ladder & $4^5$ & SwapTEBD \\
+        spin cylinder $L_y=4$ & $2^9$ & SwapTEBD \\
+        periodic chain & $d^{\,2L-1}$ & SwapTEBD \\
+        \bottomrule
+      \end{tabular}
+      % purification.jl header (Evolvers): gate sizes and the :auto rule
+    \end{column}
+  \end{columns}
+  \par\smallskip
+  Per step, $4\times3$ cylinder ($d^w=128$, $\chi=256$, $d\beta=0.1$): TEBD 3.1\,s,
+  $|\Delta E|/L=4\times10^{-5}$; SwapTEBD 1.7\,s, $2\times10^{-4}$; TDVP 9.5\,s,
+  $5\times10^{-5}$. $L_y=4$ ($\chi=128$): TEBD 63\,s, SwapTEBD 0.96\,s, TDVP 6--17$\times$ slower.
+  % purification.jl header (Evolvers): measured after compilation, QN sites, load ~8, beta <= 1
+  \source{src/methods/purification.jl (header: Evolvers); docs/2D\_ROADMAP.md \S4.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{TDVP needs the global Krylov expansion}
+  \small
+  TDVP keeps the state in the manifold of its \emph{current} bond dimensions. From a weakly
+  entangled state (product state, $\beta=0$ purification), the entanglement that a term creates
+  across more than two sites is dropped: an $O(d\beta)$ error. \textbf{Fix} (Yang \& White
+  2020): before each step, add the basis states of $H\psi,H^2\psi$ to every bond
+  (\texttt{TDVP()}: \texttt{expand = true, krylovdim = 2}).
+  \par\smallskip
+  Néel state on the $3\times3$ cylinder, $e^{-\tau H}$ to $\tau=0.5$, against the exact state:
+  \par\smallskip
+  {\centering\footnotesize
+    \begin{tabular}{@{}lrrrrrr@{}}
+      \toprule
+      & \multicolumn{3}{c}{$d\tau=0.05$} & \multicolumn{3}{c}{$d\tau=0.025$} \\
+      evolver & $1-F$ & error $\ln\|\psi\|$ & time & $1-F$ & error $\ln\|\psi\|$ & time \\
+      \midrule
+      \texttt{TEBD()} & $2.5\times10^{-8}$ & $1.5\times10^{-4}$ & 0.13\,s
+        & $1.8\times10^{-9}$ & $3.6\times10^{-5}$ & 0.22\,s \\  % evolver_demo [2]
+      \texttt{TDVP(expand = false)} & $1.5\times10^{-3}$ & $-4.0\times10^{-2}$ & 0.28\,s
+        & $3.6\times10^{-4}$ & $-2.0\times10^{-2}$ & 0.47\,s \\  % evolver_demo [2]
+      \texttt{TDVP()} & $2.8\times10^{-12}$ & $-1.7\times10^{-7}$ & 0.51\,s
+        & $8.7\times10^{-12}$ & $-3.5\times10^{-7}$ & 1.06\,s \\  % evolver_demo [2]
+      \bottomrule
+    \end{tabular}\par}
+  \par\smallskip
+  B2 ($4\times3$ cylinder, $d\beta=0.1$, $\chi\le400$), $|\Delta E|/L$ at $\beta=1$: TEBD
+  $2.0\times10^{-5}$ (27\,s), \texttt{TDVP()} $1.7\times10^{-5}$ (123\,s), without expansion
+  $1.8\times10^{-2}$. All reach $\chi=400$: the $10^{-5}$ is truncation.
+  % evolver_demo [3]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Trotter error: second order, ratio 4}
+  \small
+  Exact purified states (no truncation), Heisenberg $L=10$, $\beta=4$, grand canonical;
+  $|\text{purification}-\text{ED}|$ per site:
+  \par\smallskip
+  % purification_demo.txt [3], grand canonical, orders 2 and 1
+  {\centering
+    \footnotesize
+    \begin{tabular}{@{}l|cccc|cc@{}}
+      \toprule
+      & \multicolumn{4}{c|}{second order (sweep and back)} & \multicolumn{2}{c}{first order (one way)}\\
+      $d\beta$ & $E$ & $S$ & $\ln Z$ & $\langle\mathbf S_1\!\cdot\mathbf S_2\rangle$
+        & $E$ & $\langle\mathbf S_1\!\cdot\mathbf S_2\rangle$\\
+      \midrule
+      0.1   & $5.06\times10^{-6}$ & $7.47\times10^{-5}$ & $5.45\times10^{-5}$ & $2.48\times10^{-5}$ & $2.32\times10^{-5}$ & $3.68\times10^{-3}$\\
+      0.05  & $1.26\times10^{-6}$ & $1.87\times10^{-5}$ & $1.36\times10^{-5}$ & $6.20\times10^{-6}$ & $5.80\times10^{-6}$ & $1.83\times10^{-3}$\\
+      0.025 & $3.16\times10^{-7}$ & $4.67\times10^{-6}$ & $3.41\times10^{-6}$ & $1.55\times10^{-6}$ & $1.45\times10^{-6}$ & $9.16\times10^{-4}$\\
+      \midrule
+      ratio & 4.00 & 4.00 & 4.00 & 4.00 & 4.00 & \textcolor{fcol}{2.00}\\
+      \bottomrule
+    \end{tabular}\par}
+  \begin{itemize}
+    \item Canonical $S^z=0$: the same ratios, $|\Delta E|/L=1.05\times10^{-6}$ at $d\beta=0.05$.
+      % purification_demo.txt [3], canonical, order 2
+    \item First order fools $E$, $S$, $\ln Z$: $\delta\rho\propto[e^{-\beta H/2},M]$, so
+      $\Tr(O\,\delta\rho)=\Tr([O,e^{-\beta H/2}]M)=0$ if $[O,H]=0$. \textbf{Test with a local
+      observable.}
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Step error in practice: the $\beta$ grid matters}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      B1: Heisenberg $L=12$, $S^z=0$, cutoff $10^{-14}$, $\chi\le400$;
+      $\max_\beta|\Delta E|/L$ (ratio) on two $\beta$ grids:
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}lll@{}}
+        \toprule
+        $d\beta$ & $\beta=\frac14,\frac12,1,\dots$ & $\beta=0.2,0.4,1,\dots$ \\
+        \midrule
+        0.2  & $1.8\times10^{-5}$ & $3.3\times10^{-5}$ \\               % purification_checks.txt [2] / [1] (max over beta: beta = 1)
+        0.1  & $7.1\times10^{-6}$ (2.6) & $8.4\times10^{-6}$ (4.0) \\   % purification_checks.txt [2] / [1]
+        0.05 & $2.1\times10^{-6}$ (3.4) & $2.1\times10^{-6}$ (4.0) \\   % purification_checks.txt [2] / [1]
+        Richardson & $5.1\times10^{-7}$ & $1.3\times10^{-7}$ \\          % purification_checks.txt [2] (Richardson of 0.1, 0.05) / [1] (|Δ| Richard., max 1.35e-7 at beta = 4)
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      The steps land exactly on each $\beta$: $\lceil\Delta\beta/d\beta\rceil$ equal steps. To
+      reach $\beta=\frac14$:
+      \begin{itemize}
+        \item $d\beta=0.2$: 2 steps of 0.125,
+        \item $d\beta=0.1$: 3 steps of 0.0833.
+      \end{itemize}
+      The step shrinks by 1.5, not 2: the error falls by $1.5^2=2.25$ (measured: 2.26), and
+      Richardson, which assumes halving, gains $4\times$ instead of $15\times$.
+      % purification_checks.txt [2]: beta = 0.25: 3.98e-6 / 1.76e-6 = 2.26; Richardson gain 2.1e-6/5.1e-7 vs 2.1e-6/1.35e-7
+    \end{column}
+  \end{columns}
+  \par\medskip
+  \textbf{Rule:} scan $d\beta$ on a $\beta$ grid of multiples of the largest $d\beta$
+  (\texttt{benchmarks/run.jl} warns otherwise). Then the ratio is 3.5--4.1 at all 24
+  points ($E$, $C$, $S$, $\ln Z$ at six $\beta$).  % purification_checks.txt [1]: ratios 3.48-4.08
+  \source{scripts/output/purification\_checks.txt [1], [2], [2b].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Truncation error}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      Every SVD discards a weight $\varepsilon$. The run reports
+      \begin{itemize}
+        \item \texttt{meta["truncerr"]}: $\sum\varepsilon$ up to each $\beta$;
+        \item \texttt{meta["infidelity\_estimate"]}: $\tfrac12\big(\sum\sqrt{\varepsilon}\big)^2
+          \gtrsim1-F$.
+      \end{itemize}
+      Diagnostics, not error bars: $\ln Z$ drops by $\varepsilon$, averages can move by
+      $O(\sqrt\varepsilon)$ per truncation.
+      \par\smallskip
+      \textbf{Check:} rerun with \texttt{maxdim}$\times2$, \texttt{cutoff}$/100$; or, cheaper
+      and conservative, \texttt{maxdim}$/2$, \texttt{cutoff}$\times100$.
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      B1, $d\beta=0.05$, cutoff $10^{-12}$:
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}rrrr@{}}
+        \toprule
+        \texttt{maxdim} & $\sum\varepsilon$, $\beta=8$ & $\max|\Delta E|/L$ & time \\
+        \midrule
+        16  & $1.8\times10^{-3}$ & $5.4\times10^{-3}$ & 5.6\,s \\   % summary.txt B1_purification_maxdim16
+        32  & $8.1\times10^{-5}$ & $3.7\times10^{-4}$ & 7.3\,s \\   % summary.txt B1_purification_maxdim32
+        64  & $1.2\times10^{-6}$ & $1.8\times10^{-5}$ & 9.0\,s \\   % summary.txt B1_purification_maxdim64
+        128 & $6.2\times10^{-9}$ & $2.8\times10^{-6}$ & 10.8\,s \\  % summary.txt B1_purification_maxdim128
+        \bottomrule
+      \end{tabular}
+      \par\smallskip
+      \small
+      The error is $3\times\sum\varepsilon$ at $\chi=16$ but $15\times$ at $\chi=64$; at 128
+      it is near the step error, $2.1\times10^{-6}$.  % step error: purification_checks.txt [1]/[2], dbeta = 0.05: max |dE| 2.10e-6
+    \end{column}
+  \end{columns}
+  \source{benchmarks/results/summary.txt (B1\_purification\_maxdim*); src/methods/purification.jl (header).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Entanglement and bond dimension}
+  \small
+  Exact purified state, Heisenberg $L=10$; middle cut $\An_5|\Ph_6$; $\chi$ at discarded weight
+  $10^{-8}$:
+  \par\smallskip
+  % purification_demo.txt [4]
+  {\centering
+    \begin{tabular}{@{}lcccccccc@{}}
+      \toprule
+      $\beta$ & 0 & 0.5 & 1 & 2 & 4 & 8 & 16 & $\infty$\\
+      \midrule
+      $S$, grand canonical & 0 & 0.082 & 0.250 & 0.583 & 0.946 & 1.301 & 1.465 & 1.476\\
+      $\chi$, grand canonical & 1 & 7 & 15 & 19 & 31 & 70 & 94 & 101\\
+      $S$, canonical $S^z=0$ & 1.236 & 1.190 & 1.209 & 1.270 & 1.343 & 1.432 & 1.473 & 1.476\\
+      $\chi$, canonical $S^z=0$ & 6 & 27 & 48 & 62 & 70 & 91 & 98 & 101\\
+      \bottomrule
+    \end{tabular}\par}
+  \begin{itemize}
+    \item $\beta\to\infty$: $\ket{\psi}\to\ket{\mathrm{GS}}_{\Ph}\ket{\overline{\mathrm{GS}}}_{\An}$.
+      The cut crosses both copies: $S\to2S_{\mathrm{GS}}=2\times0.738$,
+      $\chi\le\chi_{\mathrm{GS}}^2=14^2$ (here 101).
+    \item Canonical starts entangled; both ensembles end at the same $\chi$.
+    \item Cylinders: $\chi_{\mathrm{GS}}$ grows exponentially with $L_y$ (area law), so at low
+      $T$ purification gets expensive for $L_y\ge4$; METTS needs only $\chi_{\mathrm{GS}}$.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Convergence protocol}
+  \small
+  \texttt{cc = convergence\_check(meth, model, betas; ensemble, dbeta\_levels = 3)}:
+  \begin{enumerate}
+    \item runs at $d\beta$, $d\beta/2$, $d\beta/4$: \texttt{cc.ratio} $\approx4$?
+      \texttt{cc.result}: Richardson, two finest;
+    \item step estimate $|X_{d\beta/4}-X_{d\beta/2}|/3$; truncation estimate: one run with
+      \texttt{maxdim}$\times2$, \texttt{cutoff}$/100$ (or, cheaper: $/2$, $\times100$);
+    \item error bar of \texttt{cc.result} = step + truncation estimate.
+  \end{enumerate}
+  B1, $\beta=0.2,0.4,1,2,4,8$, $d\beta=0.2$, cutoff $10^{-14}$, $\chi\le400$; 4 runs, 119\,s  % purification_checks.txt [1]: 119 s for 4 runs including compilation (run 1: 80.5 s)
+  with compilation:
+  \par\smallskip
+  {\centering\footnotesize
+    \begin{tabular}{@{}rrrrrr@{}}
+      \toprule
+      $\beta$ & $|\Delta E|/L$: $d\beta=0.05$ & Richardson & step est. & trunc.\ est. & error bar \\
+      \midrule
+      1 & $2.10\times10^{-6}$ & $4.4\times10^{-9}$ & $2.10\times10^{-6}$ & $1.29\times10^{-6}$ & $3.39\times10^{-6}$ \\  % purification_checks.txt [1]
+      8 & $4.48\times10^{-7}$ & $4.5\times10^{-8}$ & $4.04\times10^{-7}$ & $5.13\times10^{-7}$ & $9.17\times10^{-7}$ \\  % purification_checks.txt [1]
+      \bottomrule
+    \end{tabular}\par}
+  \par\smallskip
+  At all 24 points ($E$, $C$, $S$, $\ln Z$ at six $\beta$) the bar is 6--800$\times$ the true
+  error: conservative.
+  % truncation run here: maxdim_factor = 0.5, cutoff_factor = 100 (chi <= 200, cutoff 1e-12): cheaper
+  % purification_checks.txt [1]: error bar / |Δ| Richard., min 5.8 (C, beta = 0.2), max 774 (E, beta = 1)
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Checks without a reference}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.45\textwidth}
+      \texttt{consistency\_check(td)} tests identities every run must satisfy, on a fine
+      $\beta$ grid:
+      \begin{itemize}
+        \item $\beta=0$: $\ln Z=\ln D$, $E=\Tr(\Pi H)/D$;
+        \item $E=-\partial_\beta\ln Z$: norms vs state;
+        \item $C=-\beta^2\partial_\beta E$: $\langle H^2\rangle$ vs $E$;
+        \item $S\ge0$; $E$ decreases with $\beta$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      B1, $\beta=0,0.1,\dots,4$, $d\beta=0.05$, cutoff $10^{-12}$ (one run, 9.3\,s):  % purification_checks.txt [3]
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        check (finite-difference error) & max residual \\
+        \midrule
+        $E+\partial_\beta\ln Z$ \quad ($1.1\times10^{-6}$) & $3.5\times10^{-6}$ \\      % purification_checks.txt [3]
+        $C+\beta^2\partial_\beta E$ \quad ($3.5\times10^{-6}$) & $4.4\times10^{-6}$ \\  % purification_checks.txt [3]
+        $\min S/L$ & 0.107 \\                                                         % purification_checks.txt [3]
+        $\max(E_{i+1}-E_i)/L$ & $-1.2\times10^{-3}$ \\                                % purification_checks.txt [3]
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \par\medskip
+  The true errors of this run are $3.0\times10^{-6}$ ($E$) and $7.0\times10^{-6}$ ($\ln Z$): the
+  residuals see errors of this size without ED, e.g.\ on cylinders beyond ED.
+  % purification_checks.txt [3]: max |E - E_ED| = 3.0e-06, max |lnZ - lnZ_ED| = 7.0e-06
+  \source{scripts/output/purification\_checks.txt [3].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Pitfalls}
+  \small
+  \begin{itemize}
+    \item \textbf{Ensemble.} At finite $L$, canonical and grand canonical differ by far more than
+      the step error: Heisenberg $L=10$, $E_{\mathrm{c}}/L-E_{\mathrm{gc}}/L=-0.030$, $-0.032$,
+      $-0.027$, $-0.013$, $-0.004$ at $\beta=0.5,1,2,4,8$. $\mu$ and fields belong in $H$.
+      % purification_demo.txt [2] (canonical minus grand)
+    \item \textbf{$\beta$ grid.} Separate runs at $d\beta$, $d\beta/2$ on a grid that is not a
+      multiple of $d\beta$: the ratio is not 4, Richardson under-corrects
+      (\texttt{convergence\_check} halves by substeps).
+    \item \textbf{TDVP without the expansion.} Errors of $10^{-2}$ on a cylinder, no warning.
+      % evolver_demo [3]
+    \item \textbf{Jordan--Wigner strings.} $E$, $\langle n_\up n_\dn\rangle$, $\mathbf S\cdot\mathbf
+      S$ cannot see a missing $\textcolor{fcol}{F}$ on $\An_j$: test
+      $\langle c^\dagger_{i\sigma}c_{j\sigma}\rangle$ against free fermions.
+    \item \textbf{$\ln Z$ offset.} Start from $\ln D$ of the ensemble ($\ln4900$, not $\ln4^8$,
+      for $(4,4)$); renormalize every step: $\ln Z=98$ at $\beta=8$ (B5).
+      % ../data/reference/B5.dat: lnZ/L = 12.246 at beta = 8, times L = 8
+    \item \textbf{Silent truncation.} Once $\chi$ hits \texttt{maxdim} the error is uncontrolled;
+      $S/L$ and $\ln Z/L$ show it first.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmarks: step error on B1}
+  \small
+  \resultplot{0.78}{../benchmarks/plots/dbeta_B1}
+  % ../benchmarks/plots/data/B1_purification_grid_scan_dbeta.txt
+  \smallskip
+  B1 (Heisenberg $L=12$, $S^z=0$), $\beta=\frac14,\frac12,\dots,8$, $d\beta=\frac14,\frac18,
+  \frac1{16}$ (every $\beta$ a multiple), cutoff $10^{-14}$. The maximum $|\Delta E|/L$ falls
+  $4.0\times$ per halving: $5.2\times10^{-5}$, $1.3\times10^{-5}$, $3.3\times10^{-6}$ (4.3, 6.7,  % summary.txt B1_purification_grid_dbeta{0.25,0.125,0.0625}: errmax_energy, time_s
+  11.9\,s). Richardson of the two finest: $1.0\times10^{-7}$ ($C$: $6.3\times10^{-7}$,  % plots/data/B1_purification_grid_scan_dbeta.txt: errrich_energy 1.04e-7, errrich_specific_heat 6.26e-7
+  $\ln Z$: $5.1\times10^{-7}$), $30\times$ below $d\beta=\frac1{16}$ at no extra cost.  % errrich_lnZ 5.10e-7; 3.29e-6 / 1.04e-7 = 31.6
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmarks: truncation on B1}
+  \small
+  \resultplot{0.66}{../benchmarks/plots/truncation_B1}
+  % ../benchmarks/plots/data/B1_purification_scan_{maxdim,cutoff}.txt
+  \smallskip
+  At $d\beta=0.05$, cutoff $10^{-12}$, the error falls with the
+  discarded weight until $\chi=128$ meets the step error. With \texttt{maxdim} 1000,
+  \texttt{convergence\_check} at cutoff $10^{-8}$--$10^{-16}$: $|\Delta E|/L=6.6\times10^{-4}$,  % summary.txt B1_purification_cutoff1e-8 ... 1e-16: err_E
+  $4.0\times10^{-5}$, $2.4\times10^{-6}$, $1.4\times10^{-7}$, $1.2\times10^{-8}$, i.e.\
+  1--7\,$\sqrt{\text{cutoff}}$, $16$--$10^4\times$ the discarded weight ($\chi$ 40--408,  % err_E / sqrt(cutoff) = 6.6 ... 1.2; err_E / truncerr = 16 ... 1.2e4; chi: summary.txt
+  17--43\,s). Averages move by $O(\sqrt\varepsilon)$: \textbf{cutoff $\lesssim$ (target
+  error)$^2$}. The estimate covers the error at all 210 points.  % summary.txt: <=dX 100%/42 for each of the 5 cutoffs; time_s 17.0 ... 43.3
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmarks: every case}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}llllrrrrr@{}}
+    \toprule
+    case & $d\beta$ & cutoff & evolver & $\chi$ & $\beta_{\max}$ & $\max|\Delta E|/L$
+      & $\max|\Delta C|/L$ & time \\
+    \midrule
+    B1 chain & 0.1, 0.05 & $10^{-13}$ & TEBD & 200 & 8 & $5.8\times10^{-7}$ & $3.0\times10^{-6}$ & 40\,s \\  % summary.txt B1_purification (harness re-run, after warm-up; purification_benchmarks.txt: 123 s incl. compilation)
+    B4 TFIM & 0.1, 0.05 & $10^{-13}$ & TEBD & 10 & 8 & $4.2\times10^{-7}$ & $2.1\times10^{-6}$ & 8\,s \\  % summary.txt B4_purification (harness re-run, after warm-up)
+    B5 Hubbard & 0.1, 0.05 & $10^{-11}$ & TEBD & 500 & 8 & $2.0\times10^{-5}$ & $5.4\times10^{-4}$ & 444\,s \\  % summary.txt B5_purification
+    B7 $4\times3$ & 0.2, 0.1 & $10^{-11}$ & TEBD, $2^7$ & 512 & 4 & $2.9\times10^{-4}$ & $1.6\times10^{-2}$ & 299\,s \\  % summary.txt B7_purification
+    B2 $4\times3$ & 0.2, 0.1 & $10^{-11}$ & TEBD, $2^7$ & 256 & 8 & $1.4\times10^{-3}$ & $7.6\times10^{-2}$ & 294\,s \\  % summary.txt B2_purification
+    B6 ladder & 0.1, 0.05 & $10^{-10}$ & SwapTEBD & 2048 & 2 & $1.3\times10^{-3}$ & $6.9\times10^{-3}$ & 361\,s \\  % summary.txt B6_purification
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  \texttt{convergence\_check} (Richardson + truncation run at $\chi/2$, cutoff$\times100$): the
+  estimate bounds the actual error at all 251 points with ED. Chains reach $10^{-7}$--$10^{-5}$;  % summary.txt: <=dX 100% in B1, B2, B4, B5, B6, B7 (42+42+54+35+42+36)
+  the cylinders and the ladder are truncation-limited ($C$ worst at low $T$). B3, B8 need
+  $\chi\gg10^3$. B9 ($L=32$, no ED): $E/L=-0.416352\pm2.7\times10^{-5}$ at $\beta=4$, $2\times10^{-4}$  % purification_benchmarks.txt B9
+  from the leading low-$T$ estimate $E_0/L+T^2/3=-0.41658$ ($E_0$ by DMRG).  % purification_checks.txt [4]
+  % sources: benchmarks/results/summary.txt; examples/output/purification_benchmarks.txt; purification_checks.txt [4]
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}[fragile]{In the code}
+\begin{lstlisting}
+using FiniteTemperatureMPS
+model = Heisenberg(Cylinder(4, 3))               # B2; or Hubbard(Chain(8); U = 4.0)
+ens   = Canonical(Sz = 0)                        # or GrandCanonical()
+betas = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+meth  = Purification(dbeta = 0.2, cutoff = 1e-11, maxdim = 256)  # evolver = :auto
+pur   = simulate(meth, model, betas; ensemble = ens)
+pur["energy"], pur["entropy"], pur["lnZ"]        # per site
+pur.meta["evolver"], pur.meta["maxlinkdim"], pur.meta["truncerr"]
+cc = convergence_check(meth, model, betas; ensemble = ens)  # dbeta/2, maxdim*2
+ed = simulate(ExactDiag(), model, betas; ensemble = ens)
+write_dat("B2.dat", cc.result; reference = ed)  # dX = estimate
+\end{lstlisting}
+  \footnotesize
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{1.6cm}
+      >{\raggedright\arraybackslash}p{8.8cm}@{}}
+    \toprule
+    knob & default & how to choose \\
+    \midrule
+    \texttt{dbeta} & 0.05 & error $\propto d\beta^2$: \texttt{convergence\_check} halves and extrapolates \\
+    \texttt{cutoff}, \texttt{maxdim} & $10^{-12}$, 500 & error floor $\approx\sqrt{\text{cutoff}}$: cutoff $\lesssim$ target$^2$; \texttt{maxdim} not reached \\
+    \texttt{evolver} & \texttt{:auto} & TEBD if $d^w\le128$, else SwapTEBD; \texttt{TDVP()} on request \\
+    \bottomrule
+  \end{tabular}
+  % defaults: Purification(; dbeta = 0.05, cutoff = 1e-12, maxdim = 500, evolver = :auto) in ../src/methods/purification.jl
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Summary: the methods side by side}
+  \comparisontable{1}
+\end{frame}
+
+\end{document}

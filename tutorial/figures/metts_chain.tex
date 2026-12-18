@@ -1,0 +1,57 @@
+% The METTS Markov chain (used in metts_tutorial.tex, frame "Algorithm"):
+% product state |i> (z basis) -> imaginary-time evolution -> METTS |phi(i)> (entangled MPS, measured)
+% -> collapse in the x basis -> product state |j> (x basis) -> evolve -> METTS |phi(j)> -> collapse (z) ...
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures metts_chain.tex
+%   cp ../_build/figures/metts_chain.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\ds{0.62}    % site spacing inside a block
+\def\yr{1.0}     % row height
+\def\ylab{1.52}  % state labels (base line)
+% block origins (x of the first site)
+\def\xA{0.22}
+\def\xB{3.67}
+\def\xC{7.12}
+\def\xD{10.57}
+% (A) z product state |i>
+\foreach \k in {0,...,2} \node[psite] (A\k) at ({\xA+\k*\ds},\yr) {};
+\up{A0}{0} \dn{A1}{0} \up{A2}{0}
+\node[font=\footnotesize, anchor=base] at ({\xA+\ds},\ylab) {$|i\rangle$, $z$ basis};
+% (B) METTS |phi(i)>
+\draw[mpsbond] (\xB,\yr) -- ({\xB+2*\ds},\yr);
+\foreach \k in {0,...,2} \node[msite] (B\k) at ({\xB+\k*\ds},\yr) {};
+\node[font=\footnotesize, anchor=base] at ({\xB+\ds},\ylab) {$|\phi(i)\rangle$};
+% (C) x product state |j>
+\foreach \k in {0,...,2} \node[psite] (C\k) at ({\xC+\k*\ds},\yr) {};
+\rt{C0} \lt{C1} \rt{C2}
+\node[font=\footnotesize, anchor=base] at ({\xC+\ds},\ylab) {$|j\rangle$, $x$ basis};
+% (D) METTS |phi(j)>
+\draw[mpsbond] (\xD,\yr) -- ({\xD+2*\ds},\yr);
+\foreach \k in {0,...,2} \node[msite] (D\k) at ({\xD+\k*\ds},\yr) {};
+\node[font=\footnotesize, anchor=base] at ({\xD+\ds},\ylab) {$|\phi(j)\rangle$};
+% arrows between blocks: evolve, collapse
+\newcommand{\step}[4]{%
+  \draw[flowarrow] ({#1+2*\ds+0.38},\yr) -- ({#2-0.38},\yr)
+    node[midway, above=3pt, font=\footnotesize, text=#3] {#4};}
+\step{\xA}{\xB}{gcol!80!black}{$e^{-\beta H/2}$}
+\step{\xB}{\xC}{notecol}{collapse}
+\step{\xC}{\xD}{gcol!80!black}{$e^{-\beta H/2}$}
+\node[font=\scriptsize, text=notecol, anchor=north] at ({(\xA+2*\ds+\xB)/2},{\yr-0.14}) {evolve};
+\node[font=\scriptsize, text=notecol, anchor=north] at ({(\xB+2*\ds+\xC)/2},{\yr-0.14}) {in $x$};
+\node[font=\scriptsize, text=notecol, anchor=north] at ({(\xC+2*\ds+\xD)/2},{\yr-0.14}) {evolve};
+\draw[flowarrow] ({\xD+2*\ds+0.38},\yr) -- ({\xD+2*\ds+1.58},\yr)
+  node[midway, above=3pt, font=\footnotesize, text=notecol] {collapse};
+\node[font=\scriptsize, text=notecol, anchor=north] at ({\xD+2*\ds+0.98},{\yr-0.14}) {in $z$};
+\node[font=\small, text=notecol] at ({\xD+2*\ds+1.86},\yr) {$\cdots$};
+% measurements on the METTS
+\foreach \xx/\lab in {\xB/i, \xD/j}{
+  \draw[thinarrow] ({\xx+\ds},{\yr-0.3}) -- ({\xx+\ds},{\yr-0.78});
+  \node[font=\footnotesize, anchor=base] at ({\xx+\ds},{\yr-1.15})
+    {$\langle\phi(\lab)|O|\phi(\lab)\rangle$};
+}
+\end{tikzpicture}
+\end{document}

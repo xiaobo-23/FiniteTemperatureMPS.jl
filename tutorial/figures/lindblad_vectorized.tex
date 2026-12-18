@@ -1,0 +1,50 @@
+% Vectorization of a density matrix as an MPS on doubled sites (used in lindblad_tutorial.tex,
+% frame "Simulating Lindblad dynamics"): the MPO of rho (ket legs up, bra legs down) becomes an MPS
+% P1 A1 P2 A2 ... with the ket index on P_j and the bra index on A_j, the purification layout.
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures lindblad_vectorized.tex
+%   cp ../_build/figures/lindblad_vectorized.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\tikzset{osite/.style={rectangle, rounded corners=2pt, minimum size=0.42cm, inner sep=0pt, line width=0.9pt,
+  draw=leg, fill=panelbg}}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+% MPO of rho
+\def\dx{0.7}
+\def\xo{0.75}
+\def\yo{0.75}
+\foreach \k in {0,...,3}{
+  \draw[draw=pcol, line width=1.2pt] ({\xo+\k*\dx},\yo) -- ({\xo+\k*\dx},{\yo+0.55});
+  \draw[draw=atext, line width=1.2pt] ({\xo+\k*\dx},\yo) -- ({\xo+\k*\dx},{\yo-0.55});
+}
+\draw[mpsbond] (\xo,\yo) -- ({\xo+3*\dx},\yo);
+\foreach \k in {0,...,3} \node[osite] at ({\xo+\k*\dx},\yo) {};
+\node[font=\footnotesize, text=pcol, anchor=east] at ({\xo-0.15},{\yo+0.45}) {ket};
+\node[font=\footnotesize, text=atext, anchor=east] at ({\xo-0.15},{\yo-0.45}) {bra};
+\node[font=\footnotesize, anchor=base] at ({\xo+1.5*\dx},-0.3) {$\rho$ (MPO)};
+% arrow
+\draw[flowarrow] ({\xo+3*\dx+0.45},\yo) -- ++(1.05,0)
+  node[midway, above=3pt, font=\footnotesize, text=notecol] {vec};
+% MPS on doubled sites
+\def\db{0.62}
+\def\xm{5.05}
+\def\ym{0.55}
+\foreach \k in {0,...,7}{
+  \pgfmathtruncatemacro{\isA}{mod(\k,2)}
+  \ifnum\isA=0
+    \draw[draw=pcol, line width=1.2pt] ({\xm+\k*\db},\ym) -- ({\xm+\k*\db},{\ym+0.6});
+  \else
+    \draw[draw=atext, line width=1.2pt] ({\xm+\k*\db},\ym) -- ({\xm+\k*\db},{\ym+0.6});
+  \fi
+}
+\draw[mpsbond] (\xm,\ym) -- ({\xm+7*\db},\ym);
+\foreach \j in {0,...,3}{
+  \node[psite] at ({\xm+2*\j*\db},\ym) {};
+  \node[asite] at ({\xm+(2*\j+1)*\db},\ym) {};
+}
+\node[font=\footnotesize, anchor=base] at ({\xm+3.5*\db},-0.3)
+  {$\textcolor{pcol}{P_1}\,\textcolor{atext}{A_1}\,\textcolor{pcol}{P_2}\,\textcolor{atext}{A_2}\cdots$ (MPS)};
+\end{tikzpicture}
+\end{document}

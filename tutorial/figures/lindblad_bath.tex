@@ -1,0 +1,34 @@
+% A system coupled to a bath at temperature 1/beta through local operators A_j (used in
+% lindblad_tutorial.tex, frame "Goal"). In the weak-coupling (Davies) limit the bath acts as
+% quantum jumps between eigenstates of the system, with rates that obey detailed balance.
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures lindblad_bath.tex
+%   cp ../_build/figures/lindblad_bath.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\dx{0.95}
+\def\xs{1.55}
+\def\ys{2.05}
+% bath
+\shade[top color=fcol!6, bottom color=fcol!20, rounded corners=6pt] (0,0) rectangle ({\xs+3*\dx+0.75},0.95);
+\foreach \yy in {0.28,0.52,0.76}
+  \draw[fcol!35, line width=0.6pt, decorate, decoration={snake, amplitude=0.35mm, segment length=4mm}]
+    (0.15,\yy) -- ({\xs+3*\dx+0.6},\yy);
+\node[font=\footnotesize, text=notecol, anchor=west, fill=fcol!8, rounded corners=2pt, inner sep=2pt]
+  at (0.12,0.52) {bath, $1/\beta$};
+% system chain
+\draw[lattice] (\xs,\ys) -- ({\xs+3*\dx},\ys);
+\foreach \k in {0,...,3}{
+  \draw[draw=ecol, line width=1.1pt, decorate,
+    decoration={snake, amplitude=0.45mm, segment length=1.8mm, pre length=0.5mm, post length=0.5mm},
+    {Stealth[length=3.5pt, width=4pt]}-{Stealth[length=3.5pt, width=4pt]}]
+    ({\xs+\k*\dx},{\ys-0.26}) -- ({\xs+\k*\dx},1.0);
+  \node[psite] (s\k) at ({\xs+\k*\dx},\ys) {};
+}
+\node[font=\footnotesize, text=pcol, anchor=east] at ({\xs-0.35},\ys) {system};
+\node[font=\footnotesize, text=ecol!70!black, anchor=west] at ({\xs+3*\dx+0.12},1.45) {$A_j$};
+\end{tikzpicture}
+\end{document}

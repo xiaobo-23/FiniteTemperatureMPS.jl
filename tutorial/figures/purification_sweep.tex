@@ -1,0 +1,55 @@
+% One second-order Trotter step d-beta of purification (used in purification_tutorial.tex, frame
+% "Algorithm: one step = a right-left sweep"). MPS order P1 A1 P2 A2 ..., time runs upward:
+% 3-site gates g_j on (P_j, A_j, P_{j+1}) are applied as g_1 ... g_{L-1} (sweep right), then
+% g_{L-1} ... g_1 (sweep left). Inside g_j the ancilla A_j only carries the Jordan--Wigner sign F
+% (fermions) or the identity (spins).
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures purification_sweep.tex
+%   cp ../_build/figures/purification_sweep.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\dx{0.74}
+\def\x0{0.3}
+\def\yrow{0}
+\def\ybase{0.42}   % bottom of the first gate layer
+\def\dy{0.5}       % layer spacing
+\def\hg{0.36}      % gate height
+\pgfmathsetmacro{\ytop}{\ybase+6*\dy+0.08}
+% legs
+\foreach \k in {0,...,7}
+  \draw[mpsleg] ({\x0+\k*\dx},\yrow) -- ({\x0+\k*\dx},\ytop);
+% MPS bonds and sites
+\draw[mpsbond] (\x0,\yrow) -- ({\x0+7*\dx},\yrow);
+\foreach \j in {0,...,3}{
+  \pgfmathsetmacro{\xp}{\x0+2*\j*\dx}
+  \node[psite] at (\xp,\yrow) {};
+  \node[asite] at ({\xp+\dx},\yrow) {};
+  \pgfmathtruncatemacro{\jj}{\j+1}
+  \node[font=\footnotesize, text=pcol, anchor=base] at (\xp,-0.62) {$P_{\jj}$};
+  \node[font=\footnotesize, text=atext, anchor=base] at ({\xp+\dx},-0.62) {$A_{\jj}$};
+}
+% gate layers: forward g1 g2 g3, backward g3 g2 g1
+\foreach \lay/\g in {0/1, 1/2, 2/3, 3/3, 4/2, 5/1}{
+  \pgfmathsetmacro{\xl}{\x0+2*(\g-1)*\dx-0.25}
+  \pgfmathsetmacro{\xr}{\x0+2*\g*\dx+0.25}
+  \pgfmathsetmacro{\yg}{\ybase+\lay*\dy}
+  \filldraw[gate] (\xl,\yg) rectangle (\xr,{\yg+\hg});
+  \node[font=\footnotesize] at ({\x0+2*(\g-1)*\dx+0.05},{\yg+\hg/2}) {$g_{\g}$};
+  \node[font=\scriptsize, text=fcol] at ({\x0+(2*\g-1)*\dx},{\yg+\hg/2}) {$F$};
+}
+% sweep annotations on the right
+\pgfmathsetmacro{\xbr}{\x0+7*\dx+0.35}
+\draw[decorate, decoration={brace, amplitude=4pt}, draw=notecol, line width=0.8pt]
+  (\xbr,{\ybase+3*\dy-0.06}) -- (\xbr,{\ybase-0.02});
+\draw[decorate, decoration={brace, amplitude=4pt}, draw=notecol, line width=0.8pt]
+  (\xbr,{\ybase+6*\dy-0.06}) -- (\xbr,{\ybase+3*\dy+0.02});
+\node[note, anchor=west] at ({\xbr+0.22},{\ybase+1.5*\dy-0.04}) {sweep right\\[1pt]$g_1\cdots g_{L-1}$};
+\node[note, anchor=west] at ({\xbr+0.22},{\ybase+4.5*\dy-0.04}) {sweep left\\[1pt]$g_{L-1}\cdots g_1$};
+% time arrow on the left
+\draw[thinarrow] (-0.35,{\ybase}) -- (-0.35,{\ybase+6*\dy-0.1});
+\node[note, rotate=90, anchor=south] at (-0.45,{\ybase+3*\dy}) {order of application};
+\end{tikzpicture}
+\end{document}

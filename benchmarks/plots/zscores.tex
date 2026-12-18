@@ -1,0 +1,28 @@
+% Error-bar check of METTS: z = (X - X_ref)/sigma for every column and beta, with
+% sigma = sqrt(sigma_METTS^2 + sigma_ref^2) (sigma_ref = 0 for exact references). About 68% of
+% the points should fall in |z| < 1 and 95% in |z| < 2 (shaded bands) if the error bars are
+% right. Data: data/<case>_metts.txt.
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\providecommand{\benchcase}{B5}
+\providecommand{\benchobs}{docc}
+\providecommand{\benchobslabel}{$\langle n_{j\uparrow} n_{j\downarrow}\rangle$}
+\newcommand{\metfile}{data/\benchcase_metts.txt}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{axis}[bench, width=9cm, height=4.6cm, xmode=log, xlabel={$\beta$},
+  xtick={0.25,0.5,1,2,4,8}, xticklabels={$\frac14$,$\frac12$,1,2,4,8}, xmin=0.2, xmax=10,
+  ylabel={$z = (X - X_\mathrm{ref})/\sigma$}, ymin=-4, ymax=4, ytick={-4,-2,...,4},
+  legend pos=outer north east]
+\fill[gcol!10] (axis cs:0.2,-2) rectangle (axis cs:10,2);
+\fill[gcol!22] (axis cs:0.2,-1) rectangle (axis cs:10,1);
+\draw[leg, line width=0.6pt] (axis cs:0.2,0) -- (axis cs:10,0);
+\IfFileExists{\metfile}{
+  \addplot[mettsline, only marks] table[x=beta, y=z_energy] {\metfile}; \addlegendentry{$E/L$}
+  \addplot[purifline, only marks] table[x=beta, y=z_\benchobs] {\metfile}; \addlegendentry{\benchobslabel}
+  \addplot[third, only marks] table[x=beta, y=z_specific_heat] {\metfile}; \addlegendentry{$C/L$}
+}{}
+\end{axis}
+\end{tikzpicture}
+\end{document}

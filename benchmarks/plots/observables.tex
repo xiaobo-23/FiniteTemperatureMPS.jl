@@ -1,0 +1,47 @@
+% Thermodynamics of one benchmark case vs temperature: the reference as lines (exact, or FTLM for
+% W3, W4: build.sh then defines \benchfloor; its 2 sigma is far below the line width), purification
+% and XTRG as points, METTS and typicality as points with error bars. Panels: energy, specific
+% heat, entropy (per site) and one observable (\benchobs). Data:
+% data/<case>_{reference,purification,xtrg,metts,typicality}.txt (benchmarks/collect.jl); a
+% missing file is skipped. Build: ./build.sh [case].
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\providecommand{\benchcase}{B5}
+\providecommand{\benchobs}{docc}
+\providecommand{\benchobslabel}{$\langle n_{j\uparrow} n_{j\downarrow}\rangle$}
+\newcommand{\reffile}{data/\benchcase_reference.txt}
+\newcommand{\purfile}{data/\benchcase_purification.txt}
+\newcommand{\metfile}{data/\benchcase_metts.txt}
+\newcommand{\xtrgfile}{data/\benchcase_xtrg.txt}
+\newcommand{\typfile}{data/\benchcase_typicality.txt}
+\ifdefined\benchfloor\newcommand{\reflabel}{FTLM}\else\newcommand{\reflabel}{exact}\fi
+% \curves{column}{legend?}: the data sets of one panel
+\newcommand{\curves}[2]{%
+  \IfFileExists{\reffile}{\addplot[refline] table[x=T, y=#1] {\reffile};
+    \ifx#2y\addlegendentry{\reflabel}\fi}{}
+  \IfFileExists{\purfile}{\addplot[purif] table[x=T, y=#1] {\purfile};
+    \ifx#2y\addlegendentry{purification}\fi}{}
+  \IfFileExists{\xtrgfile}{\addplot[xtrg] table[x=T, y=#1] {\xtrgfile};
+    \ifx#2y\addlegendentry{XTRG}\fi}{}
+  \IfFileExists{\metfile}{\addplot[metts] table[x=T, y=#1, y error=d#1] {\metfile};
+    \ifx#2y\addlegendentry{METTS}\fi}{}
+  \IfFileExists{\typfile}{\addplot[typ] table[x=T, y=#1, y error=d#1] {\typfile};
+    \ifx#2y\addlegendentry{typicality}\fi}{}
+}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[bench, Taxis, group style={group size=2 by 2, horizontal sep=1.55cm, vertical sep=0.45cm,
+    xlabels at=edge bottom, xticklabels at=edge bottom},
+  width=6.2cm, height=3.7cm, xmin=0.1, xmax=5]
+\nextgroupplot[ylabel={$E/L$}, legend pos=north west]  % E(T) rises with T: the upper left is empty
+\curves{energy}{y}
+\nextgroupplot[ylabel={$C/L$}]
+\curves{specific_heat}{n}
+\nextgroupplot[ylabel={$S/L$}]
+\curves{entropy}{n}
+\nextgroupplot[ylabel={\benchobslabel}]
+\curves{\benchobs}{n}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

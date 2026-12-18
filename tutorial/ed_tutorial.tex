@@ -1,0 +1,458 @@
+% ed_tutorial.tex -- FiniteTemperatureMPS tutorial 2/5: exact diagonalization (ED) and the finite-temperature
+% Lanczos method (FTLM), the references of the tensor-network codes.
+%
+% Frames:
+%    1  Title
+%    2  ED: every column from the spectrum
+%    3  Basis states are bit strings
+%    4  Symmetry blocks
+%    5  Dense ED: time and memory
+%    6  Fermions: Jordan-Wigner signs
+%    7  Worked example: three sites, two fermions
+%    8  Signs on a cylinder
+%    9  FTLM: random vectors and Lanczos
+%   10  FTLM error bars
+%   11  FTLM beyond dense ED
+%   12  FTLM references for wider cylinders
+%   13  Feasible sizes
+%   14  How ED validates the tensor-network codes
+%   15  In the code
+%   16  Summary
+%
+% Numbers (a % comment next to each number names its source):
+%   scripts/output/ed_demo.txt (scripts/ed_demo.jl: Julia standard library only, bit-string bases)
+%     [1] dimensions and memory, [2] dense diagonalization times, [3] Jordan-Wigner signs,
+%     [4] FTLM vs full ED (Heisenberg chain L = 14), [5] FTLM for L = 20
+%   ../benchmarks/results/summary.txt (benchmark harness; B1 = Heisenberg chain L = 12, S^z = 0)
+%   ../data/reference/README.md (B3 = dense ED of 12 870 states, 457 s, peak 3.9 GB;
+%     W3/W4 FTLM runs, checks and error bars), ../data/reference/W3.dat, W4.dat (E/L and its 1 sigma)
+%   ../examples/output/ed_ftlm_validation.dat (FTLM error-bar coverage vs full ED)
+%
+% Build (in this folder; aux files go to _build/):
+%   latexmk -pdf -interaction=nonstopmode -outdir=_build ed_tutorial.tex
+%   cp _build/ed_tutorial.pdf .
+% or ./build.sh (all figures and decks).
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{preamble}
+
+\title{Exact diagonalization and FTLM: the references}
+\subtitle{FiniteTemperatureMPS tutorial 2/5}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{ED: every column from the spectrum}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+      Diagonalize $H$ in each symmetry block: $H\ket{n}=E_n\ket{n}$. With weights
+      \[
+        w_n=\frac{e^{-\beta(E_n-E_0)}}{\sum_m e^{-\beta(E_m-E_0)}}
+      \]
+      ($E_0$: lowest energy, so nothing overflows):
+      \[
+      \begin{aligned}
+        \ln Z&=-\beta E_0+\ln\textstyle\sum_n e^{-\beta(E_n-E_0)}\\
+        E&=\textstyle\sum_n w_nE_n,\qquad C=\beta^2\left(\sum_n w_nE_n^2-E^2\right)\\
+        S&=\ln Z+\beta E,\qquad \langle O\rangle=\textstyle\sum_n w_n\bra{n}O\ket{n}
+      \end{aligned}
+      \]
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{itemize}
+        \item Exact for every $\beta$ at once, including $\ln Z$ and $S$.
+        \item Canonical: the blocks of the sector. Grand canonical: all blocks ($\mu$, $h$ are
+          in $H$).
+        \item Limited by the block size $D$: time $\propto D^3$, memory $8D^2$ bytes.
+        \item No approximation: the reference for every tensor-network result.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Basis states are bit strings}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      Spins $\tfrac12$: bit $j-1$ of an integer $x$ is site $j$ ($1=\up$).
+      \par\smallskip
+      $\ket{\up\dn\dn\up}\;\leftrightarrow\;x=1001_2=9$
+      \par\medskip
+      Heisenberg bond $(i,j)$ on $\ket{x}$:
+      \begin{itemize}
+        \item $S^z_iS^z_j$: diagonal, $\pm\tfrac14$ (bits equal / different);
+        \item $\tfrac12(S^+_iS^-_j+S^-_iS^+_j)$: if the bits differ, flip both:
+          $\ket{x\oplus2^{i-1}\oplus2^{j-1}}$, amplitude $\tfrac12$.
+      \end{itemize}
+      Hubbard: two integers $(x_\up,x_\dn)$, one bit per site and spin.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Building $H$ in a block}
+        \begin{enumerate}
+          \item list the states of the block ($x$ with $n$ set bits);
+          \item a table $x\mapsto$ position;
+          \item apply every term to every state, look up the image: a sparse matrix.
+        \end{enumerate}
+      \end{block}
+      Each term is a few bit operations: building the $L=20$ block ($D=184\,756$) takes
+      0.22\,s.  % ed_demo [5]
+    \end{column}
+  \end{columns}
+  \source{scripts/output/ed\_demo.txt [5].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Symmetry blocks}
+  \small
+  $[H,S^z_{\mathrm{tot}}]=0$ (spins) and $[H,N_\up]=[H,N_\dn]=0$ (Hubbard): $H$ is block diagonal.
+  \par\medskip
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+      \footnotesize
+      \begin{tabular}{@{}rrr@{}}
+        \toprule
+        spins, $L$ & $2^L$ & $S^z=0$: $\binom{L}{L/2}$ \\
+        \midrule
+        12 & 4\,096 & 924 \\                  % ed_demo [1]
+        16 & 65\,536 & 12\,870 \\             % ed_demo [1]
+        20 & 1\,048\,576 & 184\,756 \\        % ed_demo [1]
+        \midrule
+        Hubbard, $L$ & $4^L$ & $N_\sigma=\frac L2$: $\binom{L}{L/2}^2$ \\
+        \midrule
+        8 & 65\,536 & 4\,900 \\                % ed_demo [1]
+        10 & 1\,048\,576 & 63\,504 \\          % ed_demo [1]
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{itemize}
+        \item The largest block holds only $\sim D_{\mathrm{full}}/\sqrt L$ states, but the cost
+          is $D^3$: $L=12$ in all 13 blocks takes 1.3\,s, the full $4096\times4096$ matrix
+          21\,s (16$\times$).  % ed_demo [2]
+        \item The canonical ensemble is one block; the grand canonical needs all of them.
+        \item More symmetries (momentum, spin flip, SU(2)) would shrink the blocks further; the
+          package uses the U(1) charges only.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \source{scripts/output/ed\_demo.txt [1], [2].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Dense ED: time and memory}
+  \small
+  Heisenberg chain, $S^z=0$ block, all eigenvalues and eigenvectors (LAPACK, two threads):
+  \par\smallskip
+  \footnotesize
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    $L$ & $D$ & time & memory $2\times8D^2$ \\
+    \midrule
+    12 & 924 & 0.28\,s & 0.014\,GB \\                        % ed_demo [2]
+    14 & 3\,432 & 13\,s & 0.19\,GB \\                       % ed_demo [2]
+    16 & 12\,870 & 7.6\,min$^*$ & 2.7\,GB \\            % data/reference/README.md: B3 ED 457 s (ed_demo [2] extrapolated D^3: 700 s)
+    18 & 48\,620 & $\approx$10\,h & 38\,GB \\               % ed_demo [2] (extrapolated: 10.5 h)
+    20 & 184\,756 & $\approx$24\,days & 546\,GB \\         % ed_demo [2] (extrapolated: 575 h)
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  Times $\propto D^3$, extrapolated from $D=3432$; $^*$measured for B3 ($4\times4$ cylinder,
+  peak memory 3.9\,GB). Dense ED ends at $D\approx10^4$ (Hubbard $L=8$: 4\,900). Beyond:  % data/reference/README.md (B3: 457 s, 3.9 GB)
+  sparse $H$, only matrix--vector products (FTLM, below).
+  \source{scripts/output/ed\_demo.txt [2]; data/reference/README.md (B3).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Fermions: Jordan--Wigner signs}
+  \small
+  Fermion operators anticommute. Order the modes $1,\dots,L$ (as the MPS) and write
+  \[
+    c_j=\Big(\prod_{k<j}(-1)^{n_k}\Big)\,a_j,
+    \qquad \ket{n_1n_2\dots}=(c^\dagger_1)^{n_1}(c^\dagger_2)^{n_2}\cdots\ket{0},
+  \]
+  $a_j$: a hard-core boson (a bit flip). A hop $c^\dagger_ic_j$ ($i<j$) on a basis state is a
+  bit move with the sign $(-1)^{\#\text{ particles between } i \text{ and } j}$.
+  \begin{itemize}
+    \item Nearest neighbours on a chain: no sign. Long MPS bonds (cylinders, periodic chains),
+      Hubbard (two modes per site): signs.
+    \item Any fixed order of the modes gives the same spectrum; it must be the same in $H$,
+      observables and states. ITensors (\texttt{"Fermion"}, \texttt{"Electron"}: $\up$ before
+      $\dn$ on a site) and the core \texttt{ExactDiag} use the MPS order.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Worked example: three sites, two fermions}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      Ring: $H=-t\,(c^\dagger_1c_2+c^\dagger_2c_3+c^\dagger_3c_1+\mathrm{h.c.})$, $t=1$.
+      Basis $\ket{110},\ket{101},\ket{011}$.
+      The hop $c^\dagger_1c_3\ket{011}$ passes the particle on site 2:
+      \[
+        c^\dagger_1c_3\ket{011}=-\ket{110}
+        \;\Rightarrow\;\bra{110}H\ket{011}=+1.
+      \]
+      \footnotesize
+      \begin{tabular}{@{}ccc@{\qquad}ccc@{}}
+        \multicolumn{3}{c}{fermions (strings)} & \multicolumn{3}{c}{hard-core bosons} \\
+        $0$ & $-1$ & $\phantom{-}1$ & $0$ & $-1$ & $-1$ \\   % ed_demo [3]
+        $-1$ & $0$ & $-1$ & $-1$ & $0$ & $-1$ \\            % ed_demo [3]
+        $\phantom{-}1$ & $-1$ & $0$ & $-1$ & $-1$ & $0$ \\   % ed_demo [3]
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Check: free fermions}
+        Single-particle levels $-2t\cos(2\pi k/3)=-2,\,1,\,1$. Two fermions occupy two
+        different levels: $-1,\,-1,\,2$.
+      \end{block}
+      \begin{itemize}
+        \item with strings: $-1,\,-1,\,2$ \checkmark  % ed_demo [3]
+        \item without: $-2,\,1,\,1$ (bosons)  % ed_demo [3]
+      \end{itemize}
+      A missing sign changes the physics.
+    \end{column}
+  \end{columns}
+  \source{scripts/output/ed\_demo.txt [3].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Signs on a cylinder}
+  \small
+  Spinless fermions, $H=-t\sum_{\langle ij\rangle}(c^\dagger_ic_j+\mathrm{h.c.})$ on a
+  $4\times3$ cylinder (periodic around), $N=6$, $D=924$. The 21 bonds span 1, 2 or 3 MPS
+  sites: the strings cross 0, 1 or 2 sites.  % ed_demo [3]
+  \par\medskip
+  \footnotesize
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    & ground energy & $E/L$, $\beta=1$ & $E/L$, $\beta=4$ \\
+    \midrule
+    free fermions (6 lowest levels) & $-9.2360679775$ & $-0.5990469118$ & $-0.7586568740$ \\  % ed_demo [3]
+    ED with strings & $-9.2360679775$ & $-0.5990469118$ & $-0.7586568740$ \\                 % ed_demo [3]
+    ED without strings & $-12.2489808567$ & $-0.8944225239$ & $-1.0204502480$ \\              % ed_demo [3]
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  With strings, ED and free fermions agree to $1.8\times10^{-15}$.  % ed_demo [3]
+  This check is exact at any size ($U=0$ Hubbard, benchmark B8: $8\times4$, far beyond ED), so
+  it also tests the fermionic MPS codes.
+  \source{scripts/output/ed\_demo.txt [3].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{FTLM: random vectors and Lanczos}
+  \small
+  \textbf{1. Stochastic trace.} Random $\ket{r}$ with entries $\pm1/\sqrt D$:
+  $\mathbb E\,\ket{r}\bra{r}=\one/D$, so
+  \[
+    \Tr f(H)=D\;\mathbb E\,\bra{r}f(H)\ket{r}\approx\frac DR\sum_{r=1}^R\bra{r}f(H)\ket{r}.
+  \]
+  \textbf{2. Lanczos quadrature.} $M$ Lanczos steps from $\ket{r}$ give a tridiagonal
+  $T=V^\dagger HV$ with eigenvalues $\varepsilon_k$ and eigenvectors $u_k$:
+  \[
+    \bra{r}f(H)\ket{r}\approx\textstyle\sum_{k=1}^M |u_{k,1}|^2\,f(\varepsilon_k),
+  \]
+  exact for polynomials of degree $<2M$; $e^{-\beta H}$ needs a degree $\propto\beta\times$
+  bandwidth: $M=60$ is converged here.
+  \par\smallskip
+  \textbf{3. Thermal averages.} $Z$, $E$, $E^2$ from $f=e^{-\beta\varepsilon}$,
+  $\varepsilon e^{-\beta\varepsilon}$, $\varepsilon^2e^{-\beta\varepsilon}$ with the
+  \emph{same} vectors, all $\beta$ at once. Cost: $R\times M$ products $H\cdot v$.
+  \source{Jakli\v{c}, Prelov\v{s}ek, PRB 49, 5065 (1994).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{FTLM error bars}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.55\textwidth}
+      Heisenberg chain $L=14$, $S^z=0$ ($D=3432$), $M=60$, $R=100$ (1.0\,s):  % ed_demo [4]
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}rrrrr@{}}
+        \toprule
+        $\beta$ & $D_{\mathrm{eff}}$ & $E/L$ exact & $E/L$ FTLM & error bar \\
+        \midrule
+        0.5 & 268 & $-0.11680$ & $-0.11751$ & $5.5\times10^{-4}$ \\   % ed_demo [4] R = 100
+        1 & 42 & $-0.21480$ & $-0.21626$ & $1.4\times10^{-3}$ \\     % ed_demo [4] R = 100
+        2 & 5.7 & $-0.34315$ & $-0.34606$ & $3.0\times10^{-3}$ \\    % ed_demo [4] R = 100
+        4 & 1.8 & $-0.41253$ & $-0.41425$ & $1.6\times10^{-3}$ \\    % ed_demo [4] R = 100
+        \bottomrule
+      \end{tabular}
+      \par\smallskip
+      \small
+      $D_{\mathrm{eff}}=\Tr e^{-\beta(H-E_0)}$: the states that matter at $\beta$.
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \begin{itemize}
+        \item Error bars from the spread over the $R$ vectors (jackknife):
+          relative error $\sim1/\sqrt{R\,D_{\mathrm{eff}}}$.
+        \item Worst at intermediate $T$; as $T\to0$ the ground state dominates.
+        \item Coverage ($|x-x_{\mathrm{ED}}|<2\sigma$, $E$, $C$, $S$ at 8 $\beta$):
+          24/24 for $R=100$, but 16/24 for $R=10$.  % ed_demo [4]
+      \end{itemize}
+      Few vectors give unreliable error bars: use $R\gtrsim50$.
+    \end{column}
+  \end{columns}
+  \source{scripts/output/ed\_demo.txt [4].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{FTLM beyond dense ED}
+  \small
+  Heisenberg chain $L=20$, $S^z=0$: $D=184\,756$ (dense ED: 546\,GB).  % ed_demo [5]
+  Sparse $H$: 24\,MB, one $H\cdot v$ 3.2\,ms; $R=20$, $M=60$: 15\,s.  % ed_demo [5]
+  \par\smallskip
+  \footnotesize
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    $\beta$ & $E/L$ & $C/L$ & $S/L$ \\
+    \midrule
+    0.5 & $-0.11229\pm0.00022$ & $0.0519\pm0.0002$ & $0.58086\pm0.00006$ \\   % ed_demo [5]
+    1 & $-0.21134\pm0.00083$ & $0.181\pm0.002$ & $0.5071\pm0.0006$ \\        % ed_demo [5]
+    2 & $-0.3422\pm0.0040$ & $0.337\pm0.014$ & $0.319\pm0.006$ \\            % ed_demo [5]
+    4 & $-0.4165\pm0.0047$ & $0.19\pm0.02$ & $0.119\pm0.008$ \\              % ed_demo [5]
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  At $\beta=0.5$ the error is $2\times10^{-4}$ with only 20 vectors ($D_{\mathrm{eff}}$ is
+  large). At low $T$ it grows: use more vectors, or treat the lowest states exactly
+  (orthogonalized FTLM). The package's \texttt{FTLM} (\texttt{src/ed/}) does both: next frame.
+  \source{scripts/output/ed\_demo.txt [5].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{FTLM references for wider cylinders}
+  \small
+  Heisenberg, \texttt{Cylinder(6, $L_y$)}, $S^z=0$; $R$ vectors, $M$ steps, $K$ exact states:
+  \par\smallskip
+  \footnotesize\setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}lrcccrrrr@{}}
+    \toprule
+    & & & & & \multicolumn{4}{c}{floor $2\sigma_{\mathrm{ref}}(E/L)$, $10^{-5}$} \\
+    \cmidrule(l){6-9}
+    & $D$ & $R$, $M$, $K$ & time, memory & $E_0$ (Lanczos) & $\beta=0.5$ & 1 & 2 & 4 \\
+    \midrule
+    W3 ($L_y=3$) & 48\,620 & 2000, 100, 8 & 26\,min, 1.4\,GB & $-9.85434375$  % README.md
+      & 8.7 & 17 & 7.2 & 5.5 \\                                              % W3.dat: 2 denergy_FTLM
+    W4 ($L_y=4$) & 2\,704\,156 & 200, 60, 4 & 51\,min, 5.0\,GB & $-15.72845097$  % README.md
+      & 8.1 & 49 & 30 & 4.3 \\                                               % W4.dat: 2 denergy_FTLM
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  \textbf{Checks}: exact $\beta=0$ limits; a second run agrees within $2\sigma$ everywhere
+  (W3: 1925 points, max $|z|=1.7$); $M\to1.5M$ changes $\le4\times10^{-13}$. Error bars vs   % data/reference/README.md
+  full ED (6 models, 2800 points): 68.5\,/\,94.4\,/\,99.2\,\% within $1/2/3\sigma$.           % examples/output/ed_ftlm_validation.dat
+  \par\smallskip
+  \alert{Below the floor a method error is invisible}: the harness marks such points
+  ``below reference resolution''; $z$-scores combine $\sigma$ and $\sigma_{\mathrm{ref}}$.
+  \source{data/reference/README.md, W3.dat, W4.dat; examples/output/ed\_ftlm\_validation.dat.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Feasible sizes}
+  \small
+  Memory of one vector ($8D$ bytes) and of dense $H$ ($8D^2$), largest block:
+  \par\smallskip
+  \footnotesize
+  \begin{tabular}{@{}lrrrl@{}}
+    \toprule
+    system & $D$ & vector & dense $H$ & method \\
+    \midrule
+    spin chain $L=16$ ($4\times4$) & 12\,870 & 0.1\,MB & 1.3\,GB & dense ED \\          % ed_demo [1]
+    spin chain $L=20$ & 184\,756 & 1.5\,MB & 273\,GB & FTLM \\                      % ed_demo [1]
+    spin chain $L=24$ & $2.7\times10^6$ & 22\,MB & $5.9\times10^4$\,GB & FTLM \\   % ed_demo [1]
+    spin chain $L=32$ & $6.0\times10^8$ & 4.8\,GB & --- & beyond this machine \\    % ed_demo [1]
+    Hubbard $L=8$ & 4\,900 & 0.04\,MB & 0.19\,GB & dense ED \\                       % ed_demo [1]
+    Hubbard $L=12$ & 853\,776 & 6.8\,MB & 5.8\,TB & FTLM \\                         % ed_demo [1]
+    Hubbard $L=16$ & $1.7\times10^8$ & 1.3\,GB & --- & beyond this machine \\       % ed_demo [1]
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  ED: $\lesssim$ 16--20 spins, 8--12 Hubbard sites. MPS methods: 32 spins (B9) or a
+  $8\times4$ Hubbard cylinder (B8) and beyond, at the price of controlled approximations.
+  \source{scripts/output/ed\_demo.txt [1]; machine: 46\,GB, $\le6$\,GB per process.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{How ED validates the tensor-network codes}
+  \small
+  \begin{enumerate}
+    \item \textbf{Two independent exact codes.} The core \texttt{ExactDiag} applies the
+      \emph{same} \texttt{Term} lists as the MPS codes; \texttt{BitED} (\texttt{src/ed/}) rebuilds
+      $H$ from the model parameters with its own bit operations and signs. They agree to machine
+      precision and with free fermions: a wrong term or sign cannot hide.
+    \item \textbf{Reference files.} \texttt{data/reference/B<k>.dat}: every column at every
+      $\beta$ of the benchmark cases (full precision).
+    \item \textbf{Every column, both ensembles.} The harness compares $E$, $C$, $S$, $\ln Z$ and
+      the observables: B1 purification (Richardson): $\max|\Delta E|/L=5.8\times10^{-7}$.  % summary.txt B1_purification
+    \item \textbf{Error bars, not just values.} METTS, typicality, FTLM: $\approx95\%$ of the
+      points within $2\sigma$ of ED (assert $\ge80\%$ over $\ge20$ points). Purification:
+      its error estimate must bound $|x-x_{\mathrm{ED}}|$ at every point.
+  \end{enumerate}
+  \source{benchmarks/results/summary.txt; DESIGN.md \S3.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}[fragile]{In the code}
+\begin{lstlisting}
+using FiniteTemperatureMPS
+betas = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+ed = simulate(ExactDiag(), Heisenberg(Chain(12)), betas; ensemble = Canonical(Sz = 0))
+ed["energy"], ed["entropy"], ed["lnZ"]                # per site, one value per beta
+ed.meta["nstates"], ed.meta["E0"]                     # 924 states, ground energy
+
+m  = Heisenberg(Cylinder(4, 4); J2 = 0.5)             # benchmark B3: 12 870 states
+ft = simulate(FTLM(nvectors = 40, seed = 7), m, betas; ensemble = Canonical(Sz = 0))
+ft["energy"], errorbars(ft, "energy")                 # values and jackknife error bars
+\end{lstlisting}
+  \par\medskip
+  \small
+  \begin{itemize}
+    \item \texttt{ExactDiag(maxstates = 300\_000, maxblock = 8\_000)}: the limits guard the
+      memory; raise \texttt{maxblock} to 13\,000 for B3 (7.6\,min, 3.9\,GB).  % data/reference/README.md
+    \item Reference of a case: \texttt{julia -{}-project=.\ benchmarks/run.jl B1 reference}.
+    \item \texttt{FTLM(nvectors = 50, krylovdim = 100, nexact = 0)}: $R$ vectors, $M$ Lanczos
+      steps; \texttt{nexact} $=K$ lowest states exactly (orthogonalized FTLM, for low $T$).
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Summary}
+  \small
+  \begin{itemize}
+    \item ED gives every column exactly; symmetry blocks make it $\sim(16\times)$ cheaper.
+    \item Dense ED ends at $D\approx10^4$ (8 minutes, 3.9\,GB); FTLM reaches  % data/reference/README.md (B3)
+      $D\sim10^6$--$10^7$ (W4: $2.7\times10^6$ states, 51\,min, 5.0\,GB) with honest error  % data/reference/README.md (W4)
+      bars $\propto1/\sqrt{R\,D_{\mathrm{eff}}}$.
+    \item Fermions need Jordan--Wigner signs along the MPS order; free fermions check them at
+      any size.
+    \item ED validates the tensor-network codes column by column, error bars included.
+  \end{itemize}
+  \par\smallskip
+  \footnotesize
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    & ED & FTLM \\
+    \midrule
+    errors & none (roundoff) & statistical $\propto1/\sqrt{R\,D_{\mathrm{eff}}}$; Krylov ($M$) \\
+    sizes & $D\lesssim10^4$ per block & $D\lesssim10^7$ (memory: a few vectors) \\
+    package & \texttt{ExactDiag()} (core) & \texttt{FTLM(...)} (\texttt{src/ed/}) \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  Next: deck 3, purification.
+\end{frame}
+
+\end{document}

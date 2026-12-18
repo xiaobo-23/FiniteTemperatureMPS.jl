@@ -1,0 +1,117 @@
+% XTRG section. Own labels start with "xtrg:".
+\section{Exponential thermal tensor renormalization group (XTRG)}\label{sec:xtrg}
+
+XTRG~\cite{Chen2018} represents the unnormalized Gibbs operator itself as a matrix product
+operator (MPO) and halves the temperature at every step by squaring it, starting from a
+high-temperature series expansion (SETTN~\cite{Chen2017}).
+
+\subsection{Core idea}
+
+Let $\varrho(b) = \Pi\, e^{-bH}$ be the \emph{unnormalized} density operator at inverse
+temperature $b$, so that $Z(\beta) = \Tr\varrho(\beta)$ and $\rho(\beta) = \varrho(\beta)/Z(\beta)$
+in Eq.~\eqref{eq:gibbs}; $\Pi$ projects onto the canonical sector ($\Pi = 1$ in the
+grand-canonical ensemble) and commutes with $H$. XTRG stores $\varrho(b)$ as an MPO of bond
+dimension $D$ on the $L$ physical sites; its second physical index replaces the ancilla. Since
+$\varrho$ is Hermitian and $\Pi^2 = \Pi$,
+\begin{equation}
+  \varrho(2b) = \varrho(b)^\dagger\,\varrho(b), \qquad \beta_n = 2^n\tau_0 ,
+  \label{eq:xtrg:square}
+\end{equation}
+so $n$ MPO products take $\varrho(\tau_0)$ to $\varrho(\beta_n)$, and the number of steps grows as
+$\log_2(\beta/\tau_0)$ rather than $\beta/\dbeta$. Each product is exact up to its compression,
+and the form $\varrho^\dagger\varrho$ keeps the effective density operator Hermitian and positive
+even after truncation. Vectorized, $\varrho(\beta/2)$ is the purified state of
+Sec.~\ref{sec:purification} at $\beta$, so $D \sim \chi$ at comparable accuracy. Since
+$\varrho(\beta/2)$ suffices to measure at $\beta$ (step~4), 10 products from $\tau_0 = 2^{-8}$
+reach $\beta = 8$, where purification with $\dbeta = 0.1$ needs 80 steps.
+There is no Trotter error; the only errors are the truncated series for $\varrho(\tau_0)$, bounded and made
+negligible, and the compressions.
+
+\subsection{Essential steps}
+
+\begin{steps}
+\item \textbf{Shifted Hamiltonian.} Build the MPO of $H_s = H - c$, with
+  $c = (E_{\max} + E_{\min})/2$ and $R = (E_{\max} - E_{\min})/2$ from rigorous spectral bounds,
+  so that $\lVert H_s \rVert \le R$. This keeps the Taylor coefficients well conditioned; step~4
+  restores $\ln Z$ by $-\beta c$.
+\item \textbf{High-temperature start.} Evaluate
+  \begin{equation}
+    \Pi\, e^{-\tau_0 H_s} \approx \Pi \sum_{m=0}^{N} \frac{(-\tau_0 H_s)^m}{m!}
+    \label{eq:xtrg:taylor}
+  \end{equation}
+  by Horner's rule with MPO products and SVD compressions. Each Boltzmann weight acquires a factor
+  $1 + \eta$ with $|\eta| \le (\tau_0 R)^{N+1} e^{2\tau_0 R}/(N+1)!$, which the squarings raise to
+  the power $\beta/\tau_0$, so $|\delta\ln Z| \lesssim (\beta/\tau_0)|\eta|$. We take
+  $\tau_0 = 2^{-8}$ and the smallest $N$ that keeps this bound below $10^{-12}$ at the largest
+  $\beta$ (typically $N = 6$--$8$).
+\item \textbf{Doubling.} With MPOs of unit Frobenius norm, $\Pi\, e^{-2^k\tau_0 H_s} \approx e^{t_k} A_k$, and
+  $\mathcal{C}_D$ the compression to bond dimension $D$,
+  \begin{equation}
+    A_{k+1} = \frac{\mathcal{C}_D[A_k^\dagger A_k]}{\lVert \mathcal{C}_D[A_k^\dagger A_k] \rVert},
+    \qquad
+    t_{k+1} = 2t_k + \ln \bigl\lVert \mathcal{C}_D[A_k^\dagger A_k] \bigr\rVert ,
+    \label{eq:xtrg:double}
+  \end{equation}
+  which accumulates the log scale exactly. $\mathcal{C}_D$ starts from a zip-up
+  product~\cite{Stoudenmire2010} and refines it by a variational two-site fit, whose truncations,
+  made in mixed-canonical form, are locally optimal. The fit is essential beyond chains, since zip-up truncates in a
+  non-orthogonal gauge: on a $3\times3$ spinless-fermion cylinder at the exact operator rank,
+  zip-up alone left an error of $1.3\times10^{-5}$ in $E$, one fit sweep $2.6\times10^{-12}$.
+\item \textbf{Bilayer measurement.} At $\beta = 2^{k+1}\tau_0$, with $A = A_k$ and $t = t_k$,
+  \begin{equation}
+    \ln Z = 2t - \beta c + \ln\Tr(A A^\dagger), \qquad
+    \expval{O}_\beta = \frac{\Tr(A\, O A^\dagger)}{\Tr(A A^\dagger)} ,
+    \label{eq:xtrg:measure}
+  \end{equation}
+  as exact MPO traces. $O = H$ and $O = H^2$ give $E$ and $C$; $F = -T\ln Z$ and
+  $S = \ln Z + \beta\expval{H}_\beta$ follow without integration over $\beta$.
+\item \textbf{Denser $\beta$ grids.} One run yields the geometric grid $\beta = 2^{k+1}\tau_0$,
+  e.g.\ $\beta = 2^{-7}, 2^{-6}, \dots, 8$ for $\tau_0 = 2^{-8}$. A grid of ratio
+  $2^{1/m}$ takes $m$ interleaved runs, with $\tau_0$ scaled by $2^{-j/m}$, $j = 0, \dots, m-1$.
+\end{steps}
+
+\subsection{Cost and control parameters}
+
+A doubling costs one MPO--MPO product and one fit sweep, each $\order{D^4 d^3}$ to
+$\order{D^4 d^4}$ per site without quantum numbers, with memory $\order{D^3 d^2}$. XTRG thus
+replaces the $\beta/\dbeta$ steps of cost $\order{\chi^3}$ of purification by
+$\log_2(\beta/\tau_0)$ steps of cost $\order{D^4}$, at $D \sim \chi$. The control parameter is $D$
+(default 200): a truncation of relative weight $\varepsilon$ at small $b$ acts like a perturbation
+of $H$ of order $\sqrt{\varepsilon}/b$, which the later squarings amplify, so the cutoff is kept
+tiny ($\varepsilon = 10^{-24}$) and $D$ sets the truncation. The other defaults were uncritical:
+$\tau_0 = 2^{-4}$ to $2^{-8}$ gave identical errors, and a second fit sweep changed nothing beyond
+$10^{-15}$. Accuracy is checked by convergence in $D$; the accumulated discarded weight flags
+unconverged runs (0.6--1.5\% on the $4\times3$ cylinders at $D=200$). On the Heisenberg chain with
+$L=12$ the error of $E$ falls 50--100$\times$ per doubling of $D$ ($6.7\times10^{-6}$,
+$1.3\times10^{-7}$, $1.3\times10^{-9}$ at $D = 50$, 100, 200, in 4~s, 16~s, 1~min), with the most
+accurate $\ln Z$ of all methods compared ($5.0\times10^{-9}$); the transverse-field Ising chain
+($L=12$) reaches $2.1\times10^{-11}$ at $D = 42$ in 0.6~s.
+
+\subsection{Limitations}
+
+\begin{limitations}
+\item \textbf{Cost $\propto D^4$ per product.} On the Hubbard chain ($L=8$, $U=4$, $d=4$) the
+  error of $E$ is $6.7\times10^{-3}$, $2.4\times10^{-4}$, $5.4\times10^{-5}$ at $D = 100$, 200,
+  300 (36~s, 3.6~min, 10~min); at equal error ($2$--$3\times10^{-4}$) purification is
+  $3.6\times$ faster.
+\item \textbf{Fixed geometric $\beta$ grid.} A run serves only $\beta$ values related by powers
+  of two, so other grids need more runs, $\lceil N_\beta/2\rceil$ for
+  $\beta=\Delta,2\Delta,\dots,N_\beta\Delta$: on the Heisenberg chain ($L=12$, $D=100$) the $\sqrt{2}$ grid from $\beta = 0.25$
+  to 8 takes two runs and $1.8\times$ the time of the factor-2 grid.
+\item \textbf{Early truncations are amplified.} On a spinless-fermion chain ($L=8$, $D=100$) the
+  error of $\ln Z$ is $4.0\times10^{-6}$ at cutoff $10^{-16}$ and $2.5\times10^{-9}$ at
+  $10^{-24}$; starting at $\tau_0 = 2^{-12}$ instead of $2^{-8}$ (four more truncated products)
+  raises it to $1.6\times10^{-8}$.
+\item \textbf{Specific heat.} $C$ is the weakest observable: truncation leaves a small high-energy
+  weight that barely affects $E$ but enters $\beta^2(\expval{H^2}_\beta - \expval{H}_\beta^2)$.
+  At $D=200$, $C$ is off by 0.19 and 0.24 on the $4\times3$ Heisenberg and spinless-fermion
+  cylinders (the latter for $\beta \le 4$); on the Hubbard chain at $D=300$,
+  $|\Delta C|/|\Delta E| \approx 70$, against $\approx 16$ for purification.
+\item \textbf{Cylinders and fermions.} At low $T$, $\varrho(\beta/2)$ approaches the ground-state
+  projector, which needs $D \sim \chiGS^2$: at $D=200$, $E$ is off by $1.0\times10^{-3}$ and
+  $3.0\times10^{-3}$ on the same cylinders and $\beta$ ranges, against $1.4\times10^{-3}$ and $2.9\times10^{-4}$ for
+  purification ($\chi = 256$, 512), and by $1.7\times10^{-2}$ (grand canonical) and
+  $2.8\times10^{-2}$ (canonical) on a $3\times2$ Hubbard ladder ($U=4$). The original works use
+  SU(2) symmetry~\cite{Chen2018,Chen2021}, which reduces $D$ several-fold; we use U(1) quantum
+  numbers only.
+\end{limitations}

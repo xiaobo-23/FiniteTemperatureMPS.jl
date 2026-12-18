@@ -1,0 +1,671 @@
+% overview_tutorial.tex -- FiniteTemperatureMPS tutorial 1/5: finite-temperature physics with tensor networks,
+% an overview (the problem, ensembles, the methods, their errors, validation, how to choose, the package).
+%
+% Frames:
+%    1  Title
+%    2  Thermal equilibrium: what we compute
+%    3  Models and lattices
+%    4  Canonical or grand canonical?
+%    5  How each method fixes the ensemble
+%    6  The method map
+%    7  Three ways to get e^{-beta H} into tensor networks
+%    8  Every error has a knob
+%    9  Step error: halve d(beta), expect 1/4
+%   10  Truncation error: the bond dimension
+%   11  Statistical error: several chains and R-hat
+%   12  Validation hierarchy
+%   13  How to choose a method
+%   14  The package
+%   15  Ten lines: one model, three methods
+%   16  Benchmark cases
+%   17  Benchmark results: purification on every case
+%   18  Benchmark results: METTS on every case
+%   19  XTRG and typicality against purification
+%   20  Benchmark results: B5, Hubbard chain L = 8 (figure ../benchmarks/plots/errors.pdf)
+%   21  Toward 2D: the width is the hard direction (figure figures/width_2d.pdf)
+%   22  Where to go next
+%
+% Numbers (a % comment next to each number names its source):
+%   scripts/output/ed_demo.txt           [1] Hilbert-space dimensions and memory, [2] dense eigen timings,
+%                                         [4] FTLM error bars
+%   scripts/output/purification_demo.txt [2] canonical minus grand canonical, [3] Trotter ratios (exact states)
+%   scripts/output/purification_checks.txt [1], [2], [2b] step-error ratios and Richardson on B1
+%   scripts/output/metts_demo.txt        [10] several chains, R-hat and coverage (exact METTS chains)
+%   ../benchmarks/results/summary.txt and ../benchmarks/results/B*_*.dat (benchmark harness; purification
+%                                         B2, B5, B6, B7, B9 imported from ../examples/output/purification_B*.dat,
+%                                         METTS B1, B2, B5, B6, B7, B9 from ../examples/output/metts_B*.dat)
+%   ../examples/output/metts_benchmarks.txt (METTS settings, per-beta samples and seeds),
+%   ../benchmarks/plots/data/zscores_metts.txt (z per point), ../src/methods/metts.jl (header)
+%   ../examples/output/purification_benchmarks.txt, other_compare_B1.txt, other_compare_B5.txt,
+%   ../docs/other_methods.md (section 7-8), ../docs/2D_ROADMAP.md (sections 0, 4, 5), ../data/reference/README.md
+%
+% Build (in this folder; aux files go to _build/):
+%   latexmk -pdf -interaction=nonstopmode -outdir=_build overview_tutorial.tex
+%   cp _build/overview_tutorial.pdf .
+% or ./build.sh (all figures and decks).
+\documentclass[aspectratio=169,11pt]{beamer}
+\input{preamble}
+
+\title{Finite temperature with tensor networks: overview}
+\subtitle{FiniteTemperatureMPS tutorial 1/5}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Thermal equilibrium: what we compute}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.44\textwidth}
+      \[
+        \langle O\rangle_\beta=\frac{\Tr\left(\Pi\,O\,e^{-\beta H}\right)}{Z}
+      \]
+      $Z=\Tr\left(\Pi\,e^{-\beta H}\right)$; $\Pi$ projects on the ensemble ($\Pi=\one$: grand
+      canonical).
+      \par\smallskip
+      \footnotesize
+      Per site, units of $J$ or $t$, $k_B=1$, $T=1/\beta$:
+      \begin{itemize}
+        \item energy $E/L=\langle H\rangle/L$
+        \item specific heat $C/L=\beta^2\left(\langle H^2\rangle-\langle H\rangle^2\right)/L$
+        \item entropy $S/L=(\ln Z+\beta E)/L$, and $\ln Z/L$
+        \item $\langle\mathbf S_i\cdot\mathbf S_j\rangle$, $\langle n_{j\up}n_{j\dn}\rangle$, \dots
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \textbf{The wall:} $D=d^L$ states; dense $H$ needs $8D^2$ bytes.
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        system & $D$ & dense $H$ \\
+        \midrule
+        spin chain $L=16$, $S^z=0$ & 12\,870 & 1.3\,GB \\         % ed_demo [1]
+        spin chain $L=20$, $S^z=0$ & 184\,756 & 273\,GB \\       % ed_demo [1]
+        Hubbard $L=12$, half filled & 853\,776 & 5.8\,TB \\   % ed_demo [1] (N_up = N_dn = 6)
+        \bottomrule
+      \end{tabular}
+      \par\smallskip
+      Full diagonalization $\propto D^3$: 13\,s at $D=3432$,     % ed_demo [2]
+      $\approx12$\,min at $D=12\,870$.                            % ed_demo [2] (extrapolated, 700 s)
+      Tensor networks pay for entanglement, not for $D$.
+    \end{column}
+  \end{columns}
+  \source{scripts/output/ed\_demo.txt [1], [2] (two OpenBLAS threads).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Models and lattices}
+  \small
+  Spin operators $\mathbf S$ (not Pauli). Every model works on every lattice.
+  \footnotesize
+  \[
+  \begin{aligned}
+    H_{\mathrm{Heis}}&=J\textstyle\sum_{\langle ij\rangle}\left(S^x_iS^x_j+S^y_iS^y_j+\Delta S^z_iS^z_j\right)
+      +J_2\sum_{\langle\!\langle ij\rangle\!\rangle}(\dots)-h\sum_j S^z_j\\
+    H_{\mathrm{TFI}}&=-J\textstyle\sum_{\langle ij\rangle}S^z_iS^z_j-h_x\sum_j S^x_j-h_z\sum_jS^z_j\\
+    H_{\mathrm{Hub}}&=-t\textstyle\sum_{\langle ij\rangle\sigma}\left(c^\dagger_{i\sigma}c_{j\sigma}+\mathrm{h.c.}\right)
+      +U\sum_j\left(n_{j\up}-\tfrac12\right)\left(n_{j\dn}-\tfrac12\right)-\mu\sum_j(n_j-1)\\
+    H_{tV}&=-t\textstyle\sum_{\langle ij\rangle}\left(c^\dagger_ic_j+\mathrm{h.c.}\right)+V\sum_{\langle ij\rangle}n_in_j
+      -\mu\sum_j n_j
+  \end{aligned}
+  \]
+  \small
+  \begin{itemize}
+    \item \texttt{Chain(L)}; \texttt{Cylinder(Lx, Ly)}: open along $x$, periodic around $y$.
+    \item MPS order $j=(x-1)L_y+y$: a bond around the cylinder spans 1 MPS site (the wrap bond
+      $L_y-1$), a bond along it $L_y$. Long MPS bonds make evolution costly (decks 3, 4).
+    \item Fermions: Jordan--Wigner strings along the MPS order (deck 2), handled by ITensors.
+      Hubbard at $\mu=0$ is half filled on bipartite lattices.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Canonical or grand canonical?}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{block}{Grand canonical: $\Pi=\one$}
+        All $d^L$ states; $\mu$ and $h$ are terms of $H$; $N$ and $S^z$ fluctuate.
+        Right for a system exchanging particles with a reservoir, and for comparing with the
+        thermodynamic limit at given $\mu$.
+      \end{block}
+      \begin{block}{Canonical: $\Pi$ = one symmetry sector}
+        Fixed $N_\up,N_\dn$ or $S^z$. Right for a closed system with a fixed number of particles
+        (an atom cloud, a molecule, a cluster).
+      \end{block}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      Equal in the thermodynamic limit, \emph{not} at finite $L$. Heisenberg chain, $L=10$, $h=0$:
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        $\beta$ & $E/L$ grand & $E/L$ canonical & difference \\
+        \midrule
+        0.5 & $-0.0922$ & $-0.1225$ & $-0.030$ \\   % purification_demo [2]
+        1   & $-0.1861$ & $-0.2185$ & $-0.032$ \\   % purification_demo [2]
+        4   & $-0.3967$ & $-0.4094$ & $-0.013$ \\   % purification_demo [2]
+        8   & $-0.4193$ & $-0.4233$ & $-0.004$ \\   % purification_demo [2]
+        \bottomrule
+      \end{tabular}
+      \par\medskip
+      \small
+      A 17\% difference at $\beta=1$: a finite-size effect ($\propto1/L$).  % 0.0324/0.1861
+      \alert{Validate like with like}: same ensemble on both sides.
+    \end{column}
+  \end{columns}
+  \source{scripts/output/purification\_demo.txt [2] (ED).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{How each method fixes the ensemble}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}
+      >{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{5.5cm}@{}}
+    \toprule
+    & grand canonical & canonical (e.g.\ \texttt{Canonical(Sz = 0)}) \\
+    \midrule
+    ED & all symmetry blocks & one block \\
+    FTLM & random vectors in the full space & random vectors in the sector \\
+    purification & $\beta=0$: product of $\Ph_j\An_j$ pairs
+      $\sum_s\ket{s}\ket{\bar s}$, $\bar s=d+1-s$
+      & $\beta=0$: the copy state $\sum_x\ket{x}\ket{x}$ over the sector; an exact MPS \\
+    METTS & collapse alternately in the $x$ and $z$ bases & $z$ or pair-basis collapses keep the sector \\
+    XTRG & $\rho(\tau_0)=T_N(-\tau_0H)$, Taylor series & $\rho(\tau_0)=\Pi\,T_N(-\tau_0H)$, $\Pi$ an exact MPO \\
+    typicality & random states, $\mathbb E\ket{r}\bra{r}\propto\one$
+      & random states, $\mathbb E\ket{r}\bra{r}\propto\Pi$ \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  Canonical runs use quantum numbers (smaller blocks, faster). The price in purification: the
+  $\beta=0$ state is already entangled, $S=1.24$ at the middle of $L=10$ (grand canonical: 0).  % purification_demo [4]
+  \source{scripts/output/purification\_demo.txt [4].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{The method map}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.8cm}
+      >{\raggedright\arraybackslash}p{4.5cm}>{\raggedright\arraybackslash}p{3.3cm}
+      >{\raggedright\arraybackslash}p{3.1cm}@{}}
+    \toprule
+    method & idea & cost grows with & errors \\
+    \midrule
+    ED & all eigenstates, block by block & $D^3$ time, $8D^2$ bytes & none \\
+    FTLM & $R$ random vectors, Lanczos & $D$ (sparse $H v$) & statistical \\
+    purification & one MPS on $2L$ sites ($\Ph+\An$) & $\chi^3$, $\chi\to\chi_{\mathrm{GS}}^2$ &
+      step, truncation \\
+    METTS & Markov chain of pure states & samples $\times\chi^3$, $\chi\lesssim\chi_{\mathrm{GS}}$ &
+      step, truncation, statistical \\
+    XTRG & MPO $\rho(\beta)$, squared: $\rho(2\beta)=\rho(\beta)^2$ & $D^4$ per product &
+      series, truncation \\
+    typicality & independent random states & samples $\times\chi^3$ & step, truncation, statistical \\
+    Lindblad & dissipation drives $\rho\to e^{-\beta H}/Z$ & real time to mixing & mixing, jumps \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  ED and FTLM give the references. The tensor-network methods give independent estimates of
+  the same numbers, and check each other where ED cannot (B8, B9).
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Three ways to get $e^{-\beta H}$ into tensor networks}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Purify (deck 3)}
+        $\ket{\psi(\beta)}=e^{-\beta H/2}\ket{\psi_0}$ on $\Ph+\An$,
+        \[\langle O\rangle_\beta=\frac{\bra{\psi}O\ket{\psi}}{\braket{\psi}{\psi}}\]
+        One run visits every $\beta$; the norms give $\ln Z$.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Sample (deck 4)}
+        $\ket{\phi(i)}\propto e^{-\beta H/2}\ket{i}$ with $P(i)\propto\bra{i}e^{-\beta H}\ket{i}$,
+        \[\langle O\rangle_\beta=\overline{\bra{\phi}O\ket{\phi}}\]
+        Only $L$ sites: $\chi$ stays small. Error bars from the chain.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Square (XTRG)}
+        $\rho(\tau_0)\approx1-\tau_0H+\dots$, then
+        \[\rho(2^{n+1}\tau_0)=\rho(2^n\tau_0)^2\]
+        $\beta=4$ from $\tau_0=2^{-10}$ in 12 products; no Trotter error.  % xtrg.jl header
+      \end{block}
+    \end{column}
+  \end{columns}
+  \par\medskip
+  All three evolve in imaginary time with the same core tools (\texttt{propagator},
+  \texttt{evolve\_step}: TEBD, SwapTEBD or TDVP) or MPO products, and report the same columns.
+  \source{src/methods/xtrg.jl (header).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Every error has a knob}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{2.7cm}
+      >{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+    \toprule
+    error & size & knob & check \\
+    \midrule
+    step & $\propto d\beta^2$ & \texttt{dbeta} & halve $d\beta$: the change drops by 4;
+      \texttt{richardson} extrapolates \\
+    truncation & $(1$--$7)\sqrt{\text{cutoff}}$, or set by \texttt{maxdim} & \texttt{cutoff}, \texttt{maxdim} & report \texttt{truncerr};  % B1 cutoff scan, summary.txt B1_purification_cutoff*
+      \texttt{maxdim}$\times2$ or \texttt{cutoff}$/100$ changes less than the error \\
+    statistics & $\sigma\sqrt{2\taui/N}$ & samples, chains & $\hat R<1.05$; ED within $2\sigma$
+      for $\approx95\%$ of points \\
+    warm-up & bias of early samples, $\propto L^2$ on long chains & \texttt{nwarmup} & no trend in
+      the chain average ($\hat R$ misses a common drift) \\  % metts.jl header section 3 (B9)
+    finite size & physics & $L$, $L_y$ & compare sizes, extrapolate \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  Every result carries its knobs and diagnostics: \texttt{meta} of \texttt{ThermalData}
+  (\texttt{dbeta}, \texttt{maxlinkdim}, \texttt{truncerr}, \texttt{tau\_int}, \texttt{Rhat}, \dots)
+  and the header of its \texttt{.dat} file.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Step error: halve $d\beta$, expect $1/4$}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.42\textwidth}
+      \textbf{Exact purified states} (no truncation), Heisenberg chain $L=10$, $\beta=4$:
+      \par\smallskip
+      \footnotesize
+      \setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}rrrr@{}}
+        \toprule
+        $d\beta$ & $|\Delta E|/L$ & $|\Delta\ln Z|/L$ & ratio \\
+        \midrule
+        0.2   & $2.03\times10^{-5}$ & $2.18\times10^{-4}$ & \\        % purification_demo [3] grand
+        0.1   & $5.06\times10^{-6}$ & $5.45\times10^{-5}$ & 4.01 \\   % purification_demo [3]
+        0.05  & $1.26\times10^{-6}$ & $1.36\times10^{-5}$ & 4.00 \\   % purification_demo [3]
+        0.025 & $3.16\times10^{-7}$ & $3.41\times10^{-6}$ & 4.00 \\   % purification_demo [3]
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \textbf{MPS runs} (B1, $L=12$, cutoff $10^{-14}$), $\max_\beta|\Delta E|/L$ on three
+      $\beta$ grids:
+      \par\smallskip
+      \footnotesize
+      \setlength{\tabcolsep}{3.5pt}
+      \begin{tabular}{@{}llll@{}}
+        \toprule
+        $d\beta$ & $0.2,0.4,1,\dots$ & $\tfrac14,\tfrac12,1,\dots$ & $\tfrac14,\dots$ substeps \\
+        \midrule
+        0.2  & $3.3\times10^{-5}$ & $1.8\times10^{-5}$ & $1.8\times10^{-5}$ \\   % purification_checks [1] / [2] / [2b]
+        0.1  & $8.4\times10^{-6}$ & $7.1\times10^{-6}$ & $4.5\times10^{-6}$ \\   % [1] / [2] / [2b] (0.2/2, max at beta = 1)
+        0.05 & $2.1\times10^{-6}$ & $2.1\times10^{-6}$ & $1.2\times10^{-6}$ \\   % [1] / [2] / [2b] (0.2/4, max at beta = 4)
+        ratios & 4.0, 4.0 & 2.6, 3.4 & 4.0, 3.9 \\                              % ratios of the maxima
+        Richardson & $1.3\times10^{-7}$ & $5.1\times10^{-7}$ & $1.9\times10^{-7}$ \\  % [1] max |Δ| Richard. / [2] / [2b]
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \par\smallskip
+  \small
+  Second-order steps: error $\propto d\beta^2$, so \texttt{richardson(coarse, fine)}
+  $=(4X_{d\beta/2}-X_{d\beta})/3$ removes it \emph{if} the ratio is 4. Steps shortened to land on
+  $\beta$ ($\beta=\tfrac14$: 0.125, 0.083, 0.05) break this: use $\beta$ grids of multiples of
+  $d\beta$, or \texttt{convergence\_check}, which halves every step by substeps.
+  \source{scripts/output/purification\_demo.txt [3], purification\_checks.txt [1, 2, 2b].}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Truncation error: the bond dimension}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      B1 (Heisenberg chain $L=12$, $S^z=0$), purification with $d\beta=0.05$, cutoff $10^{-12}$,
+      $\beta\le8$:
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}rrrr@{}}
+        \toprule
+        \texttt{maxdim} & $\max_\beta|\Delta E|/L$ & discarded weight & time \\
+        \midrule
+        8   & $2.8\times10^{-2}$ & $3.7\times10^{-2}$ & 4.0\,s \\   % summary.txt B1_purification_maxdim8
+        16  & $5.4\times10^{-3}$ & $1.8\times10^{-3}$ & 5.6\,s \\   % summary.txt B1_purification_maxdim16
+        32  & $3.7\times10^{-4}$ & $8.1\times10^{-5}$ & 7.3\,s \\   % summary.txt B1_purification_maxdim32
+        64  & $1.8\times10^{-5}$ & $1.2\times10^{-6}$ & 9.0\,s \\   % summary.txt B1_purification_maxdim64
+        128 & $2.8\times10^{-6}$ & $6.2\times10^{-9}$ & 10.8\,s \\  % summary.txt B1_purification_maxdim128
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{itemize}
+        \item The discarded weight (\texttt{meta["truncerr"]}, summed to $\beta=8$) falls with
+          the error, but is no error bar: the error is up to $10^4\times$ larger.  % summary.txt: err_E / truncerr = 0.8 (maxdim 8) ... 450 (maxdim 128), 1.2e4 (cutoff 1e-16)
+        \item Each doubling of $\chi$ gains $\approx10\times$, until other errors dominate
+          ($2.8\times10^{-6}$ also at $\chi=400$).  % summary.txt B1_purification_maxdim400 (chi reaches 154)
+        \item The cutoff sets a floor of 1--7\,$\sqrt{\text{cutoff}}$: choose cutoff $\lesssim$  % summary.txt B1_purification_cutoff1e-8 ... 1e-16 (convergence check): err_E 6.6e-4 ... 1.2e-8
+          (target error)$^2$.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \source{benchmarks/results/summary.txt (\texttt{B1\_purification\_maxdim*}, \texttt{\_cutoff*}).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Statistical error: several chains and $\hat R$}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.44\textwidth}
+      Correlated samples: $\delta=\sigma\sqrt{2\taui/N}$, $\taui=\tfrac12+\sum_{t\ge1}\rho(t)$.
+      \begin{itemize}
+        \item Run $K$ chains from random states; error bar
+          $\max(\delta_{\mathrm{within}},\,\mathrm{std}(\bar x_k)/\sqrt K)$.
+        \item $\hat R=\sqrt{\mathrm{var}_{\mathrm{all}}/\mathrm{var}_{\mathrm{within}}}>1.05$:
+          the chains disagree, warn.
+        \item Test the error bars: $|x-x_{\mathrm{ED}}|<2\sigma$ for $\approx95\%$ of points.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      Exact METTS chains, $L=10$, $\beta=0.25$, $N=400$ per run, 2000 runs:
+      \par\smallskip
+      \footnotesize
+      \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        collapse & $2\taui$ & flagged & within $2\sigma$ \\
+        \midrule
+        default (pairs, $z$) & 7.0 & 21\% & 92\% \\       % metts_demo [10] beta 0.25 auto
+        $z$ only (sticky) & 677 & 100\% & 93\% \\          % metts_demo [10] beta 0.25 z
+        $z$ only, 1 chain & 677 & --- & 28\% \\           % metts_demo [10] cov1x400 z
+        \bottomrule
+      \end{tabular}
+      \par\smallskip
+      \small
+      One long-correlated chain gives error bars $10\times$ too small;  % metts_demo [10] r50_1 = 0.10
+      four chains and $\hat R$ catch it.
+    \end{column}
+  \end{columns}
+  \source{scripts/output/metts\_demo.txt [10] (4 chains $\times$ 100 METTS; $2\taui$ in samples).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Validation hierarchy}
+  \small
+  Check every claim at the lowest level that can check it:
+  \par\smallskip
+  \footnotesize
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{7.1cm}
+      >{\raggedright\arraybackslash}p{3.4cm}@{}}
+    \toprule
+    level & checks & tolerance \\
+    \midrule
+    exact limits & $\beta=0$: $\ln Z=\ln D$; free fermions ($U=0$, any size); $\langle n\rangle=1$
+      at half filling & roundoff \\
+    ED & chains, ladders, cylinders; spins, fermions; both ensembles; all columns
+      & the method's error estimate \\
+    cross-method & beyond ED (B8, B9): all tensor-network methods agree; FTLM in between
+      & combined error estimates \\
+    internal & $d\ln Z/d\beta=-E$, $C=-\beta\,dE/d\beta$, $S\ge0$ & step, truncation \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  The reference ED is checked too: the core \texttt{ExactDiag} against an independent bit-based
+  ED, both against free fermions (deck 2).
+  \alert{Tolerances follow from the error estimates, not from trial and error.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{How to choose a method}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.8cm}
+      >{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{1.3cm}
+      >{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{5.2cm}@{}}
+    \toprule
+    method & sizes & $\ln Z$, $S$ & error bars & use for \\
+    \midrule
+    ED & $D\lesssim10^4$ per block & yes & exact & references, small clusters \\  % ed_demo [2]: D = 12870 takes ~700 s, 2.7 GB
+    FTLM & $D\lesssim10^7$ & yes & yes & references up to $2.7\times10^6$ states (W4) \\  % data/reference/README.md (W4)
+    purification & chains, $L_y\le3$--4 & yes & estimate & first choice; $d=4$ models and
+      cylinders \\
+    METTS & chains, cylinders & $\int\!E\,d\beta$ & yes & low $T$, cylinders ($\chi\lesssim\chi_{\mathrm{GS}}$,
+      not $\chi_{\mathrm{GS}}^2$); independent check \\  % ln Z = ln D - int E d beta: entropy_from_energy
+    XTRG & as purification & yes & no & $d=2$ chains; the best $\ln Z$ \\
+    typicality & as METTS & yes & yes & independent check at high and intermediate $T$; $\sigma$ too
+      small for $d=4$ \\  % summary.txt B5_typicality: 73% within 2 sigma (128 samples)
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \small
+  All methods do both ensembles. Start small against ED, converge the knobs, then go large.
+  The last column summarizes the benchmarks below (and \texttt{docs/other\_methods.md} \S8).
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}[fragile]{The package}
+  \small
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+\begin{lstlisting}
+src/core/      lattices, models, ensembles,
+               evolvers TEBD, SwapTEBD, TDVP,
+               ThermalData, ExactDiag
+src/models/    spin and fermion models
+src/ed/        bit-based ED, FTLM
+src/methods/   Purification, METTS,
+               XTRG, Typicality
+src/twod/      2D lattices, MPS orderings
+benchmarks/    cases B1-B9, run.jl, plots/
+scripts/       run_thermal.jl (TOML files)
+tutorial/      hands_on/, decks, demo scripts
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      One interface for every method:
+      \par\smallskip
+      \texttt{simulate(method, model, betas; ensemble)}
+      \par\smallskip
+      returns a \texttt{ThermalData}: columns per site, error bars, \texttt{meta}.
+      \begin{itemize}
+        \item a new model works with every method;
+        \item a new method is validated against ED on all cases;
+        \item no code needed: \texttt{scripts/run\_thermal.jl} reads a TOML file.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}[fragile]{Ten lines: one model, three methods}
+\begin{lstlisting}
+using FiniteTemperatureMPS
+model = Hubbard(Chain(8); U = 4.0)                # benchmark B5
+ens   = Canonical(Nup = 4, Ndn = 4)               # half filling, S^z = 0
+betas = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+ed  = simulate(ExactDiag(), model, betas; ensemble = ens)
+pur = convergence_check(Purification(dbeta = 0.1, cutoff = 1e-11), model, betas;
+          ensemble = ens, maxdim_factor = 0.5, cutoff_factor = 100).result
+met = simulate(METTS(nsamples = 400, dbeta = 0.1), model, betas; ensemble = ens)
+compare(pur, ed), errorbars(pur, "energy")        # actual and estimated errors
+met["energy"], errorbars(met, "energy")           # E/L and its standard errors
+\end{lstlisting}
+  \par\smallskip
+  \small
+  ED: $E/L=-0.87527533$ ($\beta=0.5$), $-1.52606740$ ($\beta=8$). Purification (Richardson of  % DESIGN.md section 4, B5
+  $d\beta=0.1$, 0.05, $\chi\le500$, truncation check; 444\,s): $\max|\Delta E|/L=2.0\times10^{-5}$,  % benchmarks/results/summary.txt B5_purification
+  below its estimate at all 54 points. METTS (benchmark run: 100--400 samples per $\beta$,  % summary.txt B5_purification: <=dX 100%/54
+  1312\,s): $|\Delta E|/L$ from $1.3\times10^{-2}$ at high $T$ to $1.0\times10^{-4}$ ($\sigma=3.1\times10^{-4}$)  % benchmarks/plots/data/B5_metts.txt
+  at $\beta=8$; 29 of 36 points within $2\sigma$.                                  % summary.txt B5_metts: 2 sigma 81%/36
+  Without code: \texttt{julia -{}-project=.\ scripts/run\_thermal.jl run.toml}.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmark cases}
+  \footnotesize
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    id & model & lattice & ensemble & reference \\
+    \midrule
+    B1 & Heisenberg & \texttt{Chain(12)} & $S^z=0$ & ED \\
+    B2 & Heisenberg & \texttt{Cylinder(4, 3)} & $S^z=0$ & ED \\
+    B3 & Heisenberg, $J_2=0.5$ & \texttt{Cylinder(4, 4)} & $S^z=0$ & ED (12\,870 states) \\  % data/reference/README.md
+    B4 & TFI, $h_x=0.5$ & \texttt{Chain(12)} & grand & ED, free fermions \\
+    B5 & Hubbard, $U=4$ & \texttt{Chain(8)} & $N_\up=N_\dn=4$ & ED \\
+    B6 & Hubbard, $U=4$ & \texttt{Cylinder(4, 2)} & $N_\up=N_\dn=4$ & ED \\
+    B7 & $tV$, $V=2$ & \texttt{Cylinder(4, 3)} & $N=6$ & ED \\
+    B8 & Hubbard, $U=0$ & \texttt{Cylinder(8, 4)} & grand; $N_\sigma=16$ & free fermions \\
+    B9 & Heisenberg & \texttt{Chain(32)} & $S^z=0$ & cross-method \\
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  $\beta\in\{0.25,0.5,1,2,4,8\}$; W1--W4: Heisenberg, \texttt{Cylinder(6, $L_y$)}, $L_y=1$--4  % DESIGN.md section 4; benchmarks/cases.jl
+  (FTLM for $L_y=3,4$). One run: \texttt{julia -{}-project=.\ benchmarks/run.jl B5 purification}.
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmark results: purification on every case}
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}llllrrrrr@{}}
+    \toprule
+    case & $d\beta$ & cutoff & evolver & $\chi$ & $\beta_{\max}$ & $\max|\Delta E|/L$
+      & $\max|\Delta C|/L$ & time \\
+    \midrule
+    B1 & 0.1, 0.05 & $10^{-13}$ & TEBD & 200 & 8 & $5.8\times10^{-7}$ & $3.0\times10^{-6}$ & 40\,s \\  % summary.txt B1_purification (harness re-run, after warm-up; purification_benchmarks.txt: 123 s incl. compilation)
+    B4 & 0.1, 0.05 & $10^{-13}$ & TEBD & 10 & 8 & $4.2\times10^{-7}$ & $2.1\times10^{-6}$ & 8\,s \\     % summary.txt B4_purification (harness re-run, after warm-up)
+    B5 & 0.1, 0.05 & $10^{-11}$ & TEBD & 500 & 8 & $2.0\times10^{-5}$ & $5.4\times10^{-4}$ & 444\,s \\  % summary.txt B5_purification
+    B7 & 0.2, 0.1 & $10^{-11}$ & TEBD, $2^7$ & 512 & 4 & $2.9\times10^{-4}$ & $1.6\times10^{-2}$ & 299\,s \\  % summary.txt B7_purification
+    B2 & 0.2, 0.1 & $10^{-11}$ & TEBD, $2^7$ & 256 & 8 & $1.4\times10^{-3}$ & $7.6\times10^{-2}$ & 294\,s \\  % summary.txt B2_purification
+    B6 & 0.1, 0.05 & $10^{-10}$ & SwapTEBD & 2048 & 2 & $1.3\times10^{-3}$ & $6.9\times10^{-3}$ & 361\,s \\  % summary.txt B6_purification
+    B9 & 0.1, 0.05 & $10^{-12}$ & TEBD & 218 & 4 & est.\ $3.2\times10^{-5}$ & est.\ $7.3\times10^{-5}$ & 81\,s \\  % purification_benchmarks.txt B9 (no reference)
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  Richardson of the two $d\beta$ plus a truncation check ($\chi/2$, cutoff$\times100$): the
+  estimate (step + truncation) bounds the actual error at \alert{every} point with an ED  % summary.txt: <=dX 100% for B1, B2, B4, B5, B6, B7
+  reference (251 points). Chains: $10^{-7}$--$10^{-5}$ in minutes. Cylinders and the Hubbard   % 42+42+54+35+42+36 = 251
+  ladder are truncation-limited: $\chi=256$--2048 give $10^{-3}$ in $E$, $10^{-2}$ in $C$ at low $T$.
+  \source{benchmarks/results/summary.txt; examples/output/purification\_benchmarks.txt (B9).}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmark results: METTS on every case}
+  \small
+  4 chains, 100--800 samples per $\beta$, $d\beta=0.1$, $\chi\le300$; $z=\Delta/\sigma$, all columns:
+  % ../examples/output/metts_benchmarks.txt (settings, per-beta samples and seeds), imported as
+  % ../benchmarks/results/B*_metts.dat; counts and z: summary.txt, plots/data/zscores_metts.txt
+  \par\smallskip
+  {\centering\footnotesize
+    \begin{tabular}{@{}llrrrrrr@{}}
+      \toprule
+      case & system & points & $|z|\le1$ & $|z|\le2$ & $\max|z|$ & $10^3\,\Delta E/L$ ($\sigma$) at $\beta_{\max}$
+        & time \\
+      \midrule
+      B1 & Heisenberg $L=12$ & 24 & 20 & 24 & 1.5 & $+0.15\,(0.35)$ & 1097\,s \\
+      B2 & Heisenberg $4\times3$ & 24 & 18 & 21 & 4.6 & $-0.13\,(0.03)$ & 1316\,s \\
+      B5 & Hubbard $L=8$ & 36 & 23 & 29 & 3.7 & $-0.10\,(0.31)$ & 1312\,s \\
+      B6 & Hubbard $4\times2$ & 30 & 24 & 28 & 2.4 & $+1.2\,(1.8)$ & 1182\,s \\
+      B7 & $tV$ $4\times3$ & 24 & 15 & 19 & 2.6 & $-0.20\,(0.55)$ & 1812\,s \\
+      B9 & Heisenberg $L=32$ & 20 & 18 & 19 & 2.6 & $-1.5\,(2.6)$ & 744\,s \\
+      \bottomrule
+    \end{tabular}\par}
+  % beta_max = 8 (B6, B9: 4); Delta E/L from benchmarks/plots/data/B*_metts.txt
+  \footnotesize
+  \begin{itemize}
+    \item B1--B7: 72\% of 138 points within $1\sigma$, 88\% within $2\sigma$ (ideal 68\%, 95\%). Misses: step
+      bias of local observables (B5 docc, $\beta=8$: $+3.7\sigma$), heavy tails (B2, $\beta=8$: $-4.4\sigma$).
+    \item Cylinders: $\chi\le64$ (purification 256--512); $|\Delta E|/L\approx10^{-4}$ at $\beta=8$ (B2, B7;  % summary.txt chi
+      purification $4.9\times10^{-4}$ on B2). Error bars up to $5\times10^{-2}$ at high $T$.  % plots/data/B2_purification.txt
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{XTRG and typicality against purification}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lllllll@{}}
+    \toprule
+    $\max_\beta|\Delta E|/L$, time & \multicolumn{2}{l}{XTRG, $D_\rho$} & \multicolumn{2}{l}{purification, Richardson}
+      & \multicolumn{2}{l}{typicality, samples} \\
+    \midrule
+    B1, $d=2$ & 200 & $1.3\times10^{-9}$, 58\,s & cutoff $10^{-16}$ & $6.9\times10^{-9}$, 26\,s
+      & 32 & $4.7\times10^{-3}$, 61\,s \\   % other_compare_B1.txt
+    B5, $d=4$ & 300 & $5.4\times10^{-5}$, 599\,s & $\chi$ 500 & $1.7\times10^{-5}$, 132\,s
+      & 128 & $1.5\times10^{-2}$, 728\,s \\   % other_compare_B5.txt; typicality: summary.txt B5_typicality (harness, 128 samples)
+    B2, $4\times3$ & 200 & $1.0\times10^{-3}$, 319\,s & $\chi$ 256 & $1.4\times10^{-3}$, 188\,s & & -- \\  % other_methods.md 7.3
+    B7, $4\times3$, $\beta\le4$ & 200 & $3.0\times10^{-3}$, 258\,s & $\chi$ 512 & $2.9\times10^{-4}$, 233\,s & & -- \\  % other_methods.md 7.3
+    \bottomrule
+  \end{tabular}
+  \par\smallskip
+  \small
+  \textbf{$d=2$ chains:} XTRG $\approx$ purification. XTRG has one knob ($D_\rho$; error
+  $\div100$ per doubling on B1), no Trotter error and the best $\ln Z$ ($5\times10^{-9}$).  % other_compare_B1.txt: D 50/100/200 -> 6.7e-6/1.3e-7/1.3e-9
+  \par\smallskip
+  \textbf{$d=4$, cylinders:} purification, $4\times$ faster at equal accuracy (B5,  % other_methods.md 7.3: chi 256 59 s vs D 200 214 s
+  $2$--$3\times10^{-4}$) and $10\times$ more accurate in the same time (B7).
+  \par\smallskip
+  \textbf{Typicality:} $10^{3}$--$10^{6}\times$ less accurate, with error bars, $\ln Z$ and $S$:
+  within $2\sigma$ at 97--98\% of the points on B1, B4 (64 samples), 73\% on B5 (128): an  % summary.txt B1/B4/B5_typicality (2σ 97%/36, 98%/42, 73%/48)
+  independent check at high and intermediate $T$, not a precision method.
+  % sources: examples/output/other_compare_B1.txt, other_compare_B5.txt; docs/other_methods.md sections 7-8
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Benchmark results: B5, Hubbard chain $L=8$}
+  \small
+  \resultplot{0.66}{../benchmarks/plots/errors}
+  Energy error against ED, per site. Purification
+  ($\chi\le500$, 444\,s): $10^{-6}$--$2\times10^{-5}$; XTRG ($D_\rho=200$, 215\,s):  % summary.txt B5_purification, B5_xtrg
+  $2.4\times10^{-4}$; typicality (128 samples, 728\,s): $1.5\times10^{-2}$; METTS (100--400  % summary.txt B5_typicality
+  samples, 1312\,s): $1.3\times10^{-2}$ to $10^{-4}$, within $1\sigma$ at 5 of 6 $\beta$.  % plots/data/B5_metts.txt: z_energy 0.33, 0.24, -0.13, -2.32, 0.13, -0.33
+  Purification's estimate covers its error at every $\beta$.
+  \source{benchmarks/results/B5\_*.dat, summary.txt; benchmarks/plots/errors.tex.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Toward 2D: the width is the hard direction}
+  \small
+  \resultplot{0.73}{figures/width_2d}
+  Purification on \texttt{Cylinder(4, $L_y$)} (SwapTEBD, $d\beta=0.1$, cutoff $10^{-12}$).
+  The $\chi$ for $|\Delta E|/N\le10^{-3}$ grows as $e^{c L_y}$, $c\approx0.8$, 1.15, 1.25  % docs/2D_ROADMAP.md section 0, 5.1
+  at $\beta=0.5$, 1, 2: $\times2.1$--3.5 per unit width. At $L_y=4$ SwapTEBD is  % 2D_ROADMAP section 0
+  65--140$\times$ cheaper per step than TEBD, 7--18$\times$ than TDVP, but 3--5$\times$ less
+  accurate at equal $\chi$. In 6\,min: $L_y\le3$ to $\beta=3$--4, $L_y=4$ to $\beta=1$--2 at  % 2D_ROADMAP section 0 (reach)
+  $10^{-3}$. Next: METTS on $L_y\ge5$, XTRG/tanTRG, PEPO (\texttt{docs/2D\_ROADMAP.md} \S8).
+  % sources: docs/2D_ROADMAP.md sections 0, 4, 5; experiments/2d/data
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Where to go next}
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    deck & topic & demo script \\
+    \midrule
+    2 & exact diagonalization, fermion signs, FTLM & \texttt{ed\_demo.jl} \\
+    3 & purification: ancillas, evolvers, convergence & \texttt{purification\_demo.jl} \\
+    4 & METTS: sampling, chains, error bars & \texttt{metts\_demo.jl} \\
+    5 & Lindblad: thermal states by dissipation & \texttt{lindblad\_demo.jl} \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  Scripts in \texttt{tutorial/scripts/}, their output in \texttt{tutorial/scripts/output/}.
+  Further reading: \texttt{docs/other\_methods.md} (XTRG, typicality, \dots),
+  \texttt{docs/2D\_ROADMAP.md}, \texttt{benchmarks/README.md}.
+  \par\medskip
+  \footnotesize
+  References: White, PRL 102, 190601 (2009) (METTS); Verstraete, Garc\'ia-Ripoll, Cirac, PRL 93,
+  207204 (2004) and Feiguin, White, PRB 72, 220401 (2005) (purification); Chen et al., PRX 8,
+  031082 (2018) (XTRG); Jakli\v{c}, Prelov\v{s}ek, PRB 49, 5065 (1994) (FTLM).
+\end{frame}
+
+\end{document}

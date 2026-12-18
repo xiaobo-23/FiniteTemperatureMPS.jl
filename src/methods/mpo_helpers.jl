@@ -1,4 +1,8 @@
-# Helpers shared by XTRG and Typicality.
+# Sector and MPO helpers for XTRG (xtrg.jl) and Typicality (typicality.jl).
+#
+# Both methods use the core's sector counting and site indices. XTRG squares a density MPO;
+# Typicality evolves independent random MPS. They share the charge checks and ln D below;
+# only XTRG needs the projector, bilayer traces and spectral bounds.
 #
 # * Quantum numbers: which conserved charges can be used as ITensors QNs (every Hamiltonian and
 #   observable term must conserve them).

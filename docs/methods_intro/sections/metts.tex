@@ -1,0 +1,121 @@
+% Section: minimally entangled typical thermal states (METTS).
+\section{Minimally entangled typical thermal states (METTS)}\label{sec:metts}
+
+METTS averages expectation values over a Markov chain of pure MPS on the $L$ physical sites,
+product states evolved in imaginary time to $\beta/2$~\cite{White2009,Stoudenmire2010}.
+
+\subsection{Core idea}
+
+Insert an orthonormal product basis $\ket{i}=\ket{i_1}\otimes\cdots\otimes\ket{i_L}$ into the trace
+of Eq.~\eqref{eq:gibbs} and split $e^{-\beta H}$ symmetrically:
+\begin{equation}
+  \begin{gathered}
+    \expval{O}_\beta
+    =\frac{1}{Z}\sum_i\bra{i}e^{-\beta H/2}\,O\,e^{-\beta H/2}\ket{i}
+    =\sum_i P(i)\,\bra{\phi(i)}O\ket{\phi(i)},\\
+    P(i)=\frac{\bra{i}e^{-\beta H}\ket{i}}{Z},
+    \qquad
+    \ket{\phi(i)}=\frac{e^{-\beta H/2}\ket{i}}{\sqrt{\bra{i}e^{-\beta H}\ket{i}}}.
+  \end{gathered}
+  \label{eq:metts:sum}
+\end{equation}
+Thus $\expval{O}_\beta$ is the mean of $\bra{\phi(i)}O\ket{\phi(i)}$ over $i$ drawn from $P$, a
+probability distribution; the $\ket{\phi(i)}$ are the METTS. A Markov chain draws $i$ without
+knowing $Z$: collapse $\ket{\phi(i)}$ onto a product state $\ket{j}$ with probability
+\begin{equation}
+  p(i\to j)=|\braket{j}{\phi(i)}|^2,
+  \qquad\text{so that}\qquad
+  P(i)\,p(i\to j)=\frac{|\bra{j}e^{-\beta H/2}\ket{i}|^2}{Z}.
+  \label{eq:metts:collapse}
+\end{equation}
+The right-hand side is symmetric in $i$ and $j$ (detailed balance), and its sum over $i$ is
+$\bra{j}e^{-\beta H}\ket{j}/Z=P(j)$: $P$ is stationary. This also holds for $\ket{j}$ in another
+orthonormal basis of products over sites or site pairs (for fermions, of the Jordan--Wigner
+qudits), so the collapse basis may change between steps.
+
+Each METTS is a product state evolved only to $\beta/2$: $\chi=1$ at $\beta=0$ ($\le d$ for
+products of site pairs), growing to about the ground-state value $\chiGS$ at low $T$, against $\chi\sim\chiGS^2$ for a purification
+(Sec.~\ref{sec:purification}); hence ``minimally entangled''.
+
+\subsection{Essential steps}
+
+\begin{steps}
+\item \textbf{Start.} Draw $\ket{i}$ uniformly among the computational product states of the
+  ensemble (of its charge sector, if canonical), the exact distribution at $\beta=0$.
+\item \textbf{Evolve and measure.} Apply $\beta/\dbeta$ second-order Trotter (TEBD) steps
+  $e^{-\dbeta H/2}$, truncating with cutoff $\varepsilon$ and $\chi\le\chi_{\max}$, normalize to
+  obtain $\ket{\phi(i)}$, and record $\bra{\phi(i)}O\ket{\phi(i)}$ for each observable,
+  $h_i=\bra{\phi(i)}H\ket{\phi(i)}$ and $h^{(2)}_i=\bra{\phi(i)}H^2\ket{\phi(i)}$. (From a product
+  state, TDVP misses terms spanning more than two MPS sites unless the bond basis is first
+  enlarged~\cite{Paeckel2019}.)
+\item \textbf{Collapse.} With the orthogonality center of $\ket{\phi(i)}$ on site 1, draw $j_1$
+  from $p(j_1)$, then $j_2$ from $p(j_2|j_1)$, and so on to $j_L$, at cost $\order{L\chi^2d}$
+  (in a pair basis, pair by pair at $\order{L\chi^2d^2}$); $\ket{j}$ starts the next evolution.
+\item \textbf{Alternate the basis.} Collapses in $z$ alone keep all conserved charges (wrong for
+  a grand-canonical ensemble) and, at high $T$, return $\ket{i}$ with probability
+  $1-\order{\beta^2}$. Grand-canonical chains therefore alternate $z$ with $x$ (local Fourier)
+  states, which mix all charges~\cite{Stoudenmire2010}. Canonical chains cycle through $P_0$, $z$,
+  $P_1$, $z$, with symmetric pair bases~\cite{Binder2017} on the MPS neighbors $(1,2)(3,4)\ldots$
+  ($P_0$) and $(2,3)(4,5)\ldots$ ($P_1$); pair states such as
+  $(\ket{\uparrow\downarrow}\pm\ket{\downarrow\uparrow})/\sqrt2$ superpose configurations with
+  equal pair charges, so they keep the sector yet move the chain even at $\beta=0$, and the two
+  pairings together make it ergodic.
+\item \textbf{Estimate.} Run $K$ chains, discard $n_{\mathrm w}$ warm-up samples of each, and
+  average over the remaining $N$ samples: $E=\bar h/L$ and
+  $C=\beta^2\big(\overline{h^{(2)}}-\bar h^2+\sigma_{\bar h}^2\big)/L$, where the squared error
+  $\sigma_{\bar h}^2$ of $\bar h$ corrects the bias of $\bar h^2$. The error bar is
+  $\max\big(s\sqrt{2\tauint/N},\,s_K/\sqrt K\big)$, with $s$ the sample standard deviation,
+  $\tauint=\tfrac12+\sum_{t\ge1}\rho(t)$ from the autocorrelation function $\rho$, and $s_K$
+  that of the $K$ chain means. The Gelman--Rubin statistic $\hat R$~\cite{Gelman1992}, the
+  square root of total over mean within-chain variance, is $\approx1$ if the chains agree;
+  $\hat R>1.05$ or $\Neff=N/(2\tauint)<50$ flags a point.
+\item \textbf{Free energy and entropy.} METTS never computes $Z$. Integrating $E$ from $\beta=0$,
+  where $Z(0)$ is the Hilbert-space dimension ($d^L$, or that of the sector), gives
+  $\ln Z(\beta)/L=\ln Z(0)/L-\int_0^\beta E(\beta')\,d\beta'$ and $S/L=\ln Z/L+\beta E$.
+\end{steps}
+
+\subsection{Cost and control parameters}
+
+A sample costs one evolution of $\beta/\dbeta$ steps, each $\order{L\chi^3}$ (times powers of
+$d$) at the METTS bond dimension $\chi(\beta)$. Each $\beta$ needs its own chains
+($N+Kn_{\mathrm w}$ samples), since $\ket{i}$ is sampled for the final $\beta$; the chains are
+independent and could run in parallel (our driver runs them in sequence). The statistical error is $s/\sqrt{\Neff}$ with $\Neff\approx N/(2\tauint)$. The control
+parameters are $\dbeta$ (Trotter bias $\order{\dbeta^2}$), $\varepsilon$ and $\chi_{\max}$
+(truncation), $N$, $K$, $n_{\mathrm w}$ and the collapse bases. In return, the largest bond
+dimension is 4--14$\times$ smaller than in purification (Table~\ref{tab:benchmarks}): $\chi=20$
+against 200 on the Heisenberg chain with $L=12$, 84 against 500 on the Hubbard chain ($L=8$,
+$U=4$); on the $4\times2$ Hubbard ladder, METTS reaches $\beta=4$ with $\chi=217$, purification
+only $\beta=2$ at its cap $\chi=2048$.
+
+\subsection{Limitations}
+
+Our benchmarks use $K=4$ chains, $N=100$--800 samples per $\beta$ and $\dbeta=0.1$. A
+$(\beta,\text{observable})$ point is within $2\sigma$ if
+$|X-X_{\mathrm{ref}}|<2\sqrt{\sigma^2+\sigma_{\mathrm{ref}}^2}$; correct error bars put 95\% of
+the points there.
+\begin{limitations}
+\item \textbf{Statistical errors, largest at high $T$.} In 12--30\,min per system, the largest
+  $\sigma(E)$ is $1.3$--$5.6\times10^{-2}$, at $\beta\le1$, against
+  $2.9\times10^{-5}$--$5.5\times10^{-4}$ at $\beta=8$. For the XXZ and Bose--Hubbard chains,
+  purification is more accurate at equal cost, often by orders of magnitude, except well below
+  the gap~\cite{Binder2015}.
+\item \textbf{Autocorrelation.} Successive METTS are correlated, so $N$ samples count as
+  $\Neff=N/(2\tauint)$: in ED-based Markov chains for the Heisenberg chain with $L=10$ at $\beta=1$,
+  $\tauint=2.6$ with the alternating bases but 19 with $z$ collapses only.
+\item \textbf{Error bars fail at low $T$, unflagged.} On the five systems, 94\% of the points
+  are within $2\sigma$ for $\beta\le1$, but 83\% for $\beta=2$--4 and 72\% at $\beta=8$. Rare
+  METTS dominated by excited states give the energies a heavy upper tail (skewness $\gtrsim2$); a
+  run that misses it gives $E$ and $C$ too low and $\sigma$ too small, unflagged by $\hat R$ or
+  $\Neff$ ($4\times3$ Heisenberg cylinder at $\beta=8$: $E$ $4.4\sigma$, $C$ $4.6\sigma$ low).
+\item \textbf{Trotter bias.} It is $\order{\dbeta^2}$, as in purification, and not in the error
+  bars; its leading term vanishes as $T\to0$ for the energy, which is variational, but not for
+  other observables: on the Hubbard chain at $\beta=8$, the double occupancy is $3.7\sigma$ off,
+  the energy within $0.3\sigma$.
+\item \textbf{Warm-up grows as $L^2$.} Pair collapses relax the long-wavelength charge
+  fluctuations of the random start diffusively, and $\hat R$ cannot see a drift shared by all
+  chains: the Heisenberg chain with $L=32$ needs 40 warm-up samples; with 10, $E$ at
+  $\beta=4$ was $2.5\sigma$ off.
+\item \textbf{No direct $\ln Z$ or $S$.} Thermodynamic integration needs independent chains on a
+  fine $\beta$ grid from $\beta=0$, and $S(\beta)$ accumulates the errors of $E$ over the whole
+  grid, including the largest ones, at $\beta\le1$ ($\sigma(E)$ up to $5.6\times10^{-2}$ above).
+\end{limitations}

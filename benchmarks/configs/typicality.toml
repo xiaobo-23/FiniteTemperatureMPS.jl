@@ -1,0 +1,16 @@
+# Typicality: random-MPS thermal pure states (docs/other_methods.md §6); jackknife error bars.
+method = "Typicality"
+[params]
+nsamples = 64            # >= 128 for d = 4 models (docs §7.2)
+nchains = 4
+dbeta = 0.05
+maxdim = 200
+seed = 1
+
+# d = 4 (Hubbard): 32 samples cover only 65% of the points within 2σ on B5, 128 samples 73–79%
+# (two seeds; docs/other_methods.md §7.2)
+[case.B5]
+nsamples = 128
+
+[case.B6]
+nsamples = 128

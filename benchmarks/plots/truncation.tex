@@ -1,0 +1,35 @@
+% Truncation convergence of purification: largest deviation over beta from the exact reference,
+% and the discarded weight at the largest beta, vs the bond-dimension cap maxdim (left) and the
+% SVD cutoff (right; dashed black: the guide sqrt(cutoff), the expected size of the error of an
+% average). Data: data/<case>_purification_scan_{maxdim,cutoff}.txt (the cutoff scan of B1 is
+% run with --convergence: Richardson-extrapolated results); a missing scan leaves its panel empty.
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\providecommand{\benchcase}{B5}
+\providecommand{\benchmethod}{purification}
+\newcommand{\maxdimfile}{data/\benchcase_\benchmethod_scan_maxdim.txt}
+\newcommand{\cutofffile}{data/\benchcase_\benchmethod_scan_cutoff.txt}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[bench, group style={group size=2 by 1, horizontal sep=1.0cm},
+  width=6.2cm, height=4.6cm, ymode=log,
+  legend style={at={(0.5,1.03)}, anchor=south}]          % legends above: the data fill the axes
+\nextgroupplot[xmode=log, log basis x=2, xlabel={maxdim}, ylabel={$\max_\beta|X-X_\mathrm{ref}|$},
+  legend columns=3, xticklabel={\pgfmathparse{2^\tick}\pgfmathprintnumber[fixed]{\pgfmathresult}}]
+\IfFileExists{\maxdimfile}{
+  \addplot[purifline] table[x=value, y=errmax_energy] {\maxdimfile}; \addlegendentry{$E/L$}
+  \addplot[third] table[x=value, y=errmax_specific_heat] {\maxdimfile}; \addlegendentry{$C/L$}
+  \addplot[mettsline, dashed] table[x=value, y=truncerr] {\maxdimfile}; \addlegendentry{discarded weight}
+}{\addplot[draw=none] coordinates {(16,1e-6) (256,1e-2)};}
+\nextgroupplot[xmode=log, xlabel={cutoff}, x dir=reverse, legend columns=2,
+  xtick={1e-8,1e-10,1e-12,1e-14,1e-16}]
+\IfFileExists{\cutofffile}{
+  \addplot[purifline] table[x=value, y=errmax_energy] {\cutofffile}; \addlegendentry{$E/L$}
+  \addplot[third] table[x=value, y=errmax_specific_heat] {\cutofffile}; \addlegendentry{$C/L$}
+  \addplot[mettsline, dashed] table[x=value, y=truncerr] {\cutofffile}; \addlegendentry{discarded weight}
+  \addplot[guide] table[x=value, y expr={sqrt(\thisrow{value})}] {\cutofffile}; \addlegendentry{$\sqrt{\mathrm{cutoff}}$}
+}{\addplot[draw=none] coordinates {(1e-6,1e-6) (1e-12,1e-2)};}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,52 @@
+% Deviation from the reference vs inverse temperature (log scales), per site.
+% Left: energy, every method: purification, XTRG, METTS and typicality (the last two with their
+% standard errors sigma, dashed); for a reference with error bars (FTLM: W3, W4; build.sh then
+% defines \benchfloor) also 2 sigma_ref, below which a deviation is not resolved.
+% Right: purification, |X - X_ref| (solid) and its error estimate dX (dashed: step + truncation,
+% written by convergence_check; absent for plain runs) for E/L, C/L and ln Z/L.
+% Data: data/<case>_{purification,xtrg,metts,typicality}.txt; a missing file is skipped.
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\providecommand{\benchcase}{B5}
+\newcommand{\purfile}{data/\benchcase_purification.txt}
+\newcommand{\metfile}{data/\benchcase_metts.txt}
+\newcommand{\xtrgfile}{data/\benchcase_xtrg.txt}
+\newcommand{\typfile}{data/\benchcase_typicality.txt}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[bench, group style={group size=2 by 1, horizontal sep=1.6cm},
+  width=6.2cm, height=4.6cm, xmode=log, ymode=log, xlabel={$\beta$},
+  xtick={0.25,0.5,1,2,4,8}, xticklabels={$\frac14$,$\frac12$,1,2,4,8},
+  legend style={at={(0.5,1.03)}, anchor=south}]          % legends above: the data fill the axes
+\nextgroupplot[ylabel={$|E - E_\mathrm{ref}|/L$}, legend columns=3]
+\IfFileExists{\purfile}{\addplot[purifline] table[x=beta, y=err_energy] {\purfile};
+  \addlegendentry{purification}}{}
+\IfFileExists{\xtrgfile}{\addplot[xtrgline] table[x=beta, y=err_energy] {\xtrgfile};
+  \addlegendentry{XTRG}}{}
+\IfFileExists{\metfile}{\addplot[mettsline] table[x=beta, y=err_energy] {\metfile};
+  \addlegendentry{METTS}
+  \addplot[fcol, dashed, no marks] table[x=beta, y=denergy] {\metfile};
+  \addlegendentry{METTS $\sigma$}}{}
+\IfFileExists{\typfile}{\addplot[typline] table[x=beta, y=err_energy] {\typfile};
+  \addlegendentry{typicality}
+  \addplot[acol!90!black, dashed, no marks] table[x=beta, y=denergy] {\typfile};
+  \addlegendentry{typicality $\sigma$}}{}
+\ifdefined\benchfloor
+  \IfFileExists{\purfile}{\def\floorfile{\purfile}}{\def\floorfile{\metfile}}
+  \IfFileExists{\floorfile}{\addplot[guide] table[x=beta, y expr=2*\thisrow{denergy_ref}] {\floorfile};
+    \addlegendentry{reference $2\sigma$}}{}
+\fi
+\nextgroupplot[ylabel={$|X - X_\mathrm{ref}|$, purification}, legend columns=4]
+\IfFileExists{\purfile}{
+  \addplot[purifline] table[x=beta, y=err_energy] {\purfile}; \addlegendentry{$E/L$}
+  \addplot[mettsline] table[x=beta, y=err_specific_heat] {\purfile}; \addlegendentry{$C/L$}
+  \addplot[third] table[x=beta, y=err_lnZ] {\purfile}; \addlegendentry{$\ln Z/L$}
+  \addlegendimage{leg, dashed, line width=0.8pt}\addlegendentry{estimate}
+  \addplot[pcol, dashed, no marks, forget plot] table[x=beta, y=denergy] {\purfile};
+  \addplot[fcol, dashed, no marks, forget plot] table[x=beta, y=dspecific_heat] {\purfile};
+  \addplot[gcol, dashed, no marks, forget plot] table[x=beta, y=dlnZ] {\purfile};
+}{}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

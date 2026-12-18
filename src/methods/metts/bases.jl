@@ -317,6 +317,18 @@ function _check_blocks(blocks::AbstractVector{<:AbstractUnitRange}, L::Integer, 
     return nothing
 end
 
+# `METTS` can validate the keyword before it knows the ensemble. Only `collapse_cycle` can
+# turn a preset into concrete bases and check which charges those bases preserve.
+function _collapse_spec(spec)
+    spec isa Symbol && spec in (:auto, :pairs, :z) && return spec
+    spec isa CollapseBasis && return CollapseBasis[spec]
+    if spec isa AbstractVector && !isempty(spec) && all(b -> b isa CollapseBasis, spec)
+        return CollapseBasis[spec...]
+    end
+    throw(ArgumentError("collapse must be :auto, :pairs, :z, a CollapseBasis or a vector " *
+        "of them; got $(repr(spec))"))
+end
+
 """
     collapse_cycle(collapse, model, ensemble) -> Vector{CollapseBasis}
     collapse_cycle(method::METTS, model, ensemble)
@@ -363,6 +375,7 @@ function collapse_cycle(spec, model::AbstractModel, ensemble::AbstractEnsemble)
     isfixed(q) = q in fixed || _determined(local_diagonal(st, q), vfixed)
     free = [q for q in conserved_quantities(model) if !isfixed(q)]
     pairs0, pairs1 = PairBasis(within = fixed), PairBasis(within = fixed, offset = 1)
+    spec = _collapse_spec(spec)
     cycle = if spec === :auto
         ensemble isa Canonical ? CollapseBasis[pairs0, ZBasis(), pairs1, ZBasis()] :
             CollapseBasis[FourierBasis(), ZBasis()]
@@ -370,13 +383,8 @@ function collapse_cycle(spec, model::AbstractModel, ensemble::AbstractEnsemble)
         CollapseBasis[pairs0, pairs1]
     elseif spec === :z
         CollapseBasis[ZBasis()]
-    elseif spec isa CollapseBasis
-        CollapseBasis[spec]
-    elseif spec isa AbstractVector && !isempty(spec) && all(b -> b isa CollapseBasis, spec)
-        CollapseBasis[spec...]
     else
-        throw(ArgumentError("collapse must be :auto, :pairs, :z, a CollapseBasis or a vector " *
-            "of them; got $(repr(spec))"))
+        spec
     end
     sites = make_sites(st, L)
     mixed = falses(length(free))
@@ -548,6 +556,7 @@ function _sample_config(rng::AbstractRNG, psi::MPS, rb::_ResolvedBasis)
         for j in blk[2:end]
             T *= ψ[j]
         end
+        # The right-hand tensors are isometries, so these norms already sum over the unseen tail.
         proj = [T * dag(k) for k in rb.kets[b]]
         p = [norm(P)^2 for P in proj]
         n = _draw(rng, p)

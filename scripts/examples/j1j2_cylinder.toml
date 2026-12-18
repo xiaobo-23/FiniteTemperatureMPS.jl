@@ -1,0 +1,21 @@
+# J1-J2 Heisenberg model on a 6 x 4 cylinder (periodic in y), J2 = 0.5, Sz = 0 (2.7 million
+# states, beyond full ED). Purification with TDVP. `evolver` takes ":auto" (the default: TEBD
+# if the largest Trotter gate has d^w <= 128, else SwapTEBD), "TEBD", "SwapTEBD", "TDVP" or a
+# call such as "TDVP(krylovdim = 3)". Per step SwapTEBD is 7-18x cheaper than TDVP here, but at
+# fixed maxdim 3-5x less accurate (docs/2D_ROADMAP.md §4).
+output = "output/j1j2_6x4"
+model = "Heisenberg(J = 1.0, J2 = 0.5)"
+ensemble = "Canonical(Sz = 0)"
+betas = [0.25, 0.5, 1, 2]
+
+[lattice]
+type = "Cylinder"
+Lx = 6
+Ly = 4
+
+[[method]]
+type = "Purification"
+dbeta = 0.05
+cutoff = 1e-9
+maxdim = 800
+evolver = "TDVP"

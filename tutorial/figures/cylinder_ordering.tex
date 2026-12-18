@@ -1,0 +1,101 @@
+% Cylinder -> MPS (used in purification_tutorial.tex and metts_tutorial.tex, frame "Lattices: cylinders as an MPS"):
+%   (a) Cylinder(4, 3): MPS site j = (x-1) Ly + y (column by column, y fastest; src/core/lattices.jl), the MPS
+%       path (green), and the three bond kinds with their MPS ranges r = |j - j'|: around 1, wrap Ly-1 = 2,
+%       along Ly = 3
+%   (b) a Trotter gate for a bond of range r = 3 acts on all MPS sites between its ends: r + 1 = 4 sites
+%       for METTS (2^4 = 16 states), 2r + 1 = 7 sites with the ancillas of purification (2^7 = 128)
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures cylinder_ordering.tex
+%   cp ../_build/figures/cylinder_ordering.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\tikzset{
+  nsite/.style={psite, font=\scriptsize, text=pcol!70!black},
+  r1/.style={draw=pcol, line width=1.6pt},
+  r2/.style={draw=ecol, line width=1.6pt},
+  r3/.style={draw=fcol, line width=1.6pt},
+  path/.style={draw=gcol, line width=1.0pt, -{Stealth[length=4pt, width=4.5pt]}},
+}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+% ---- (a) the 4 x 3 cylinder ----------------------------------------------------------------
+\def\cx{1.6}
+\def\cy{1.0}
+\node[heading] at (-0.55,3.0) {\textbf{(a)}};
+\foreach \x in {1,...,4}{
+  \foreach \y in {1,...,3}{
+    \coordinate (s\x\y) at ({(\x-1)*\cx},{(\y-1)*\cy});
+  }
+}
+% bonds along x (range Ly = 3) and around y (range 1); the example bonds are colored
+\foreach \x [evaluate=\x as \xn using int(\x+1)] in {1,...,3}{
+  \foreach \y in {1,...,3}{ \draw[lattice] (s\x\y) -- (s\xn\y); }
+}
+\foreach \x in {1,...,4}{
+  \draw[lattice] (s\x1) -- (s\x2) -- (s\x3);
+  \draw[lattice] (s\x3) .. controls ++(0.5,-0.4) and ++(0.5,0.4) .. (s\x1);
+}
+\draw[r3] (s22) -- (s32);
+\draw[r1] (s41) -- (s42);
+\draw[r2] (s43) .. controls ++(0.5,-0.4) and ++(0.5,0.4) .. (s41);
+% MPS path 1 -> 2 -> ... -> 12
+\foreach \x [evaluate=\x as \xn using int(\x+1)] in {1,...,4}{
+  \draw[path, shorten <=0.25cm, shorten >=0.25cm] (s\x1) to[bend left=22] (s\x2);
+  \draw[path, shorten <=0.25cm, shorten >=0.25cm] (s\x2) to[bend left=22] (s\x3);
+  \ifnum\x<4
+    \draw[path, shorten <=0.25cm, shorten >=0.25cm] (s\x3) -- (s\xn1);
+  \fi
+}
+\foreach \x in {1,...,4}{
+  \foreach \y in {1,...,3}{
+    \pgfmathtruncatemacro{\j}{(\x-1)*3+\y}
+    \node[nsite] at (s\x\y) {\j};
+  }
+}
+\node[font=\footnotesize, text=notecol, anchor=north] at ({1.5*\cx},-0.42) {$x = 1,\dots,4$ (open)};
+\node[font=\footnotesize, text=notecol, anchor=south, rotate=90] at (-0.42,{\cy}) {$y = 1,2,3$ (periodic)};
+% legend: the three bond kinds
+\def\lx{5.25}
+\draw[r1] (\lx,2.35) -- ++(0.45,0);
+\node[note, anchor=west] at ({\lx+0.55},2.35) {around, $r = 1$};
+\draw[r2] (\lx,1.75) -- ++(0.45,0);
+\node[note, anchor=west] at ({\lx+0.55},1.75) {wrap, $r = L_y - 1 = 2$};
+\draw[r3] (\lx,1.15) -- ++(0.45,0);
+\node[note, anchor=west] at ({\lx+0.55},1.15) {along, $r = L_y = 3$};
+\draw[path] (\lx,0.55) -- ++(0.45,0);
+\node[note, anchor=west] at ({\lx+0.55},0.55) {MPS path};
+\node[note, anchor=west] at (\lx,-0.05) {$j = (x-1)L_y + y$};
+
+% ---- (b) gate widths for the range-3 bond (5, 8) ---------------------------------------------
+\def\bx{0.0}
+\def\by{-1.75}
+\def\db{0.52}
+\node[heading] at (-0.55,{\by+0.55}) {\textbf{(b)}};
+% METTS: physical sites only
+\draw[gate] ({\bx+3.6*\db},{\by-0.33}) rectangle ({\bx+7.4*\db},{\by+0.33});
+\draw[mpsbond] (\bx,\by) -- ({\bx+11*\db},\by);
+\foreach \j in {1,...,12}{
+  \node[nsite, minimum size=0.40cm] at ({\bx+(\j-1)*\db},\by) {\j};
+}
+\draw[r3] ({\bx+4*\db},{\by+0.2}) .. controls ++(0.1,0.55) and ++(-0.1,0.55) .. ({\bx+7*\db},{\by+0.2});
+\node[note, anchor=west] at ({\bx+11*\db+0.45},\by) {METTS: $w = r + 1 = 4$ sites, gate on $2^4 = 16$ states};
+% purification: P and A interleaved (sites 4 ... 9 shown)
+\def\py{-3.05}
+\def\pa{0.36}
+\draw[gate] ({\bx+(2-0.4)*\pa*1.45},{\py-0.33}) rectangle ({\bx+(8+0.4)*\pa*1.45},{\py+0.33});
+\draw[mpsbond] ({\bx-0.3},\py) -- ({\bx+11*\pa*1.45+0.3},\py);
+\foreach \k in {0,...,11}{
+  \pgfmathtruncatemacro{\j}{4+div(\k,2)}
+  \ifodd\k
+    \node[asite, minimum size=0.36cm] at ({\bx+\k*\pa*1.45},\py) {};
+  \else
+    \node[nsite, minimum size=0.36cm, font=\tiny] at ({\bx+\k*\pa*1.45},\py) {\j};
+  \fi
+}
+\node[font=\footnotesize, text=leg, anchor=east] at ({\bx-0.32},\py) {$\cdots$};
+\draw[r3] ({\bx+2*\pa*1.45},{\py+0.18}) .. controls ++(0.15,0.55) and ++(-0.15,0.55) .. ({\bx+8*\pa*1.45},{\py+0.18});
+\node[note, anchor=west] at ({\bx+11*\db+0.45},\py) {purification: $w = 2r + 1 = 7$ sites, $2^7 = 128$};
+\node[font=\scriptsize, text=atext, anchor=north] at ({\bx+1*\pa*1.45},{\py-0.22}) {$A_4$};
+\end{tikzpicture}
+\end{document}

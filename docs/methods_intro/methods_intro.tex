@@ -1,0 +1,28 @@
+\documentclass[11pt]{article}
+\input{preamble}
+
+\title{Finite-temperature matrix product states:\\
+       purification, METTS and XTRG in brief}
+\author{}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Three matrix-product methods compute thermal equilibrium properties of quantum lattice models:
+purification, minimally entangled typical thermal states (METTS) and the exponential thermal
+tensor renormalization group (XTRG). For each we give the core idea, the essential steps, the cost
+and control parameters, and the limitations, quantified by benchmarks against exact results on
+chains, ladders and cylinders. The last section compares the three and suggests when to use which.
+\end{abstract}
+
+\input{sections/overview}
+\input{sections/purification}
+\input{sections/metts}
+\input{sections/xtrg}
+\input{sections/comparison}
+
+\bibliographystyle{apsrev4-2}
+\bibliography{refs}
+\end{document}

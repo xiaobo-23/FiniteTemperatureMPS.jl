@@ -1,0 +1,47 @@
+% Purification on Cylinder(4, Ly) with SwapTEBD, dbeta = 0.1, cutoff 1e-12, from the 2D
+% width-scaling study (docs/2D_ROADMAP.md sections 4, 5): left, the bond dimension chi* beyond
+% which |Delta E|/N stays <= 1e-3, vs the circumference Ly (Heisenberg: solid, filled marks; free
+% spinless fermions: dashed, open marks; missing points: not reached with chi <= 256 (512 for
+% Heisenberg Ly = 4)); right, the time per step at chi = 128 of the three evolvers (Heisenberg,
+% ancilla layout). Data: ../../experiments/2d/data/fig_chistar_*.dat (column chistarE) and
+% fig_cost_heisenberg_ancilla_chi128.dat (produced by experiments/2d/analyze.jl).
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+\newcommand{\twod}{../../experiments/2d/data}
+\pgfplotsset{
+  w2d/.style={width=6.2cm, height=4.6cm, xlabel={circumference $L_y$}, xtick={2,3,4,5,6},
+    xmin=1.7, xmax=6.3, ymode=log, log ticks with fixed point,
+    tick label style={font=\footnotesize}, label style={font=\small},
+    legend style={font=\footnotesize, draw=none, fill=white, fill opacity=0.85, text opacity=1,
+      inner sep=1pt, row sep=-1pt, cells={anchor=west}},
+    legend cell align=left, every axis plot/.append style={line width=0.9pt},
+    unbounded coords=jump, filter discard warning=false, axis line style={leg}, tick style={leg}},
+  heis/.style={#1, solid, mark=*, mark size=1.8pt},
+  ferm/.style={#1, dashed, mark=o, mark size=1.9pt, mark options={solid}},
+}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.7cm}, w2d]
+\nextgroupplot[ylabel={$\chi^*$ for $|\Delta E|/N\le10^{-3}$}, ytick={16,32,64,128,256,512},
+  ymin=13, ymax=600, legend style={at={(0.5,1.03)}, anchor=south, legend columns=3}]
+\addplot[heis=pcol] table[x=Ly, y=chistarE] {\twod/fig_chistar_heisenberg_beta0.5.dat}; \addlegendentry{$\beta=0.5$}
+\addplot[heis=gcol] table[x=Ly, y=chistarE] {\twod/fig_chistar_heisenberg_beta1.dat}; \addlegendentry{$\beta=1$}
+\addplot[heis=fcol] table[x=Ly, y=chistarE] {\twod/fig_chistar_heisenberg_beta2.dat}; \addlegendentry{$\beta=2$}
+\addplot[ferm=pcol, forget plot] table[x=Ly, y=chistarE] {\twod/fig_chistar_freefermion_beta0.5.dat};
+\addplot[ferm=gcol, forget plot] table[x=Ly, y=chistarE] {\twod/fig_chistar_freefermion_beta1.dat};
+\addplot[ferm=fcol, forget plot] table[x=Ly, y=chistarE] {\twod/fig_chistar_freefermion_beta2.dat};
+\addlegendimage{leg, solid, mark=*, mark size=1.8pt} \addlegendentry{Heisenberg}
+\addlegendimage{leg, dashed, mark=o, mark size=1.9pt, mark options={solid}} \addlegendentry{free fermions}
+\nextgroupplot[ylabel={time per step (s), $\chi=128$}, ytick={0.1,1,10,100}, ymin=0.06, ymax=150,
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=3}]
+\addplot[heis=pcol] table[x=Ly, y=TEBD] {\twod/fig_cost_heisenberg_ancilla_chi128.dat}; \addlegendentry{TEBD}
+\addplot[heis=fcol, mark=square*] table[x=Ly, y=TDVP] {\twod/fig_cost_heisenberg_ancilla_chi128.dat}; \addlegendentry{TDVP}
+\addplot[heis=gcol, mark=triangle*, mark size=2.2pt] table[x=Ly, y=SwapTEBD] {\twod/fig_cost_heisenberg_ancilla_chi128.dat};
+\addlegendentry{SwapTEBD}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

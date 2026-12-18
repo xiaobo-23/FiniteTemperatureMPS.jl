@@ -1,0 +1,75 @@
+% Overview: the task, why matrix product states work, the three routes, the three kinds of error.
+\section{Finite temperature with matrix product states}\label{sec:overview}
+
+A system with Hamiltonian $H$ on $L$ sites of local dimension $d$, in equilibrium at temperature
+$T=1/\beta$ ($k_B=1$), is described by the Gibbs state
+\begin{equation}
+  \rho(\beta)=\frac{e^{-\beta H}}{Z(\beta)}, \qquad Z(\beta)=\Tr e^{-\beta H}, \qquad
+  \expval{O}_\beta=\Tr[\rho(\beta)\,O] .
+  \label{eq:gibbs}
+\end{equation}
+We want thermal averages, such as correlation functions, the energy per site
+$E=\expval{H}_\beta/L$ and the specific heat per site
+$C=\beta^2(\expval{H^2}_\beta-\expval{H}_\beta^2)/L$, and the quantities that need $Z$ itself:
+$\ln Z$, the free energy $F=-T\ln Z$ and the entropy $S=\ln Z+\beta\expval{H}_\beta$, which we
+quote per site. Not every method delivers the second group directly
+(Table~\ref{tab:comparison}). The trace runs either over the full Hilbert space
+(grand-canonical ensemble) or over a sector of fixed $N_\uparrow,N_\downarrow$ or $S^z$
+(canonical ensemble); all three methods support both in our implementation, a Julia package
+built on ITensor~\cite{Fishman2022}.
+
+The obstacle is size: $\rho$ is a $d^L\times d^L$ matrix. Our largest references are a full
+diagonalization of 12\,870 states (a $4\times4$ $J_1$--$J_2$ Heisenberg cylinder at $S^z=0$;
+7.6~min, 3.9~GB) and the stochastic finite-temperature Lanczos method~\cite{Jaklic1994} for
+2.7~million states (a $6\times4$ cylinder; 51~min); the $L=32$ Heisenberg chain, with
+$6\times10^8$ states at $S^z=0$, is beyond both. Matrix product states and operators (MPS,
+MPO)~\cite{Schollwock2011} reach further because thermal states obey an area law: for two-site
+interactions of strength $\|h\|$, the mutual information between a region $A$ and the rest $B$
+satisfies $I(A{:}B)\le2\beta\|h\|\,|\partial A|$, where $|\partial A|$ is the number of
+interaction terms between $A$ and $B$~\cite{Wolf2008}. For a nearest-neighbor chain cut into two halves,
+$|\partial A|=1$: the bound is independent of $L$ and grows with $\beta$. In practice, so does
+the bond dimension $\chi$ needed for a given accuracy: it saturates in $L$ and grows as $T$
+decreases. The bound holds for the full Gibbs state; in a fixed-charge sector, the fluctuating
+charge of $A$ adds $\order{\ln L}$ to $I(A{:}B)$ even at $\beta=0$, so $\chi$ grows slowly with
+$L$. On a cylinder of circumference $L_y$, a cut crosses $L_y$ bonds, and $\chi$ grows
+exponentially with $L_y$: by a factor of 2.1--3.5 per unit of $L_y$ in our benchmarks (error
+$10^{-3}$, $\beta=0.5$--2).
+
+Three routes turn this into an algorithm (Fig.~\ref{fig:overview}).
+\emph{Purification}~\cite{Verstraete2004,Feiguin2005} pairs each physical site with an ancilla
+and evolves one pure state of the doubled system in small imaginary-time steps $\dbeta$;
+tracing out the ancillas leaves $\rho(\beta)$ (Sec.~\ref{sec:purification}).
+\emph{Minimally entangled typical thermal states} (METTS)~\cite{White2009,Stoudenmire2010} are
+pure states of the physical system, evolved from product states chosen by a Markov chain;
+thermal averages are sample means over them (Sec.~\ref{sec:metts}). The \emph{exponential
+thermal tensor renormalization group} (XTRG)~\cite{Chen2018} stores $\rho$ itself as an MPO and
+squares it, so that $n$ steps reach $\beta=2^n\tau_0$ from a small initial $\tau_0$
+(Sec.~\ref{sec:xtrg}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{methods_overview.pdf}
+  \caption{The three routes to $\rho(\beta)$. Purification: each physical site (P) starts
+    maximally entangled with its ancilla (A), so that $\ket{\psi(0)}$ describes $\rho(0)\propto1$;
+    $e^{-\beta H/2}$ acts on P only, and tracing out A from $\ket{\psi(\beta)}$ leaves
+    $\rho_P\propto e^{-\beta H}$. METTS: a product state $\ket{i}$ is evolved to $\ket{\phi(i)}$,
+    which is collapsed onto the next product state, and $\bra{\phi(i)}O\ket{\phi(i)}$ is averaged
+    over the chain of states. XTRG: the product of two copies of the MPO $\rho(b)$ is compressed
+    to $\rho(2b)$, and $n$ squarings of $\rho(\tau_0)$ reach $\beta=2^n\tau_0$.}
+  \label{fig:overview}
+\end{figure}
+
+All three methods use the tools of ground-state and real-time MPS calculations: Trotter gates
+(TEBD) or the time-dependent variational principle (TDVP)~\cite{Paeckel2019} for
+$e^{-\dbeta H/2}$, MPO products, and truncation of small singular values with a cutoff
+$\varepsilon$ and a maximal bond dimension. Their results carry up to three kinds of error: a
+time-step error $\order{\dbeta^2}$ in purification and METTS (the Trotter error of TEBD; TDVP adds
+a projection error that the discarded weight does not report); a truncation error in all three; and a statistical error from the finite number of samples in METTS. Ladders and cylinders
+of $L_x\times L_y$ sites are mapped onto a one-dimensional path, column by column, so that
+couplings between neighboring columns span up to $L_y$ sites along the MPS; these long-range
+couplings make every step more costly (in time evolution, they require swap gates or TDVP).
+
+All numbers quoted come from our benchmarks (Table~\ref{tab:benchmarks}), against exact
+references wherever these exist. Errors are absolute errors per site, in units of the coupling,
+and maximal over $\beta\in\{0.25,0.5,1,2,4,8\}$ unless stated; times are wall-clock with 2 BLAS
+threads and vary 2--4$\times$ between runs.

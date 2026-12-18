@@ -19,18 +19,16 @@ Everything one METTS chain at inverse temperature `β` needs. Fields:
 - `observables` (an [`ObservableMPOs`](@ref)) and `H` (the Hamiltonian MPO).
 - `model`, `ensemble`, `method`, `beta`.
 
-Building blocks for a custom loop:
+One transition of a custom loop:
 
 ```julia
 rng = metts_rng(1)
 s = MettsSampler(model, 2.0; ensemble = Canonical(Sz = 0))
 x = random_sector_state(rng, sitetype(model), nsites(model), s.ensemble)
 state = product_state(s.sites, x)                         # |i⟩
-for k in 1:100
-    phi, lognorm, info = metts_evolve(s, state)           # |φᵢ⟩ = e^{-βH/2}|i⟩/‖⋅‖
-    m = measure(s, phi)                                   # Dict: observables, "H", "H2"
-    x, state = collapse(rng, phi, s, k)                   # next |i⟩, basis s.cycle[mod1(k, end)]
-end
+phi, ln, info = metts_evolve(s, state)                    # |φᵢ⟩ = e^{-βH/2}|i⟩/‖⋅‖
+m = measure(s, phi)                                       # observables, "H", "H2" on |φᵢ⟩
+y, next_state = collapse(rng, phi, s, 1)                  # |j⟩ in the first basis of s.cycle
 ```
 """
 struct MettsSampler
@@ -65,7 +63,7 @@ Base.show(io::IO, s::MettsSampler) = print(
 
 # Everything that does not depend on β (shared by the chains of `simulate`).
 function _metts_setup(model::AbstractModel, ensemble::AbstractEnsemble, method::METTS, observables)
-    check_ensemble(model, ensemble)
+    cycle = collapse_cycle(method, model, ensemble)  # also validates the sector
     st, L = sitetype(model), nsites(model)
     obs = measurement_list(model, observables)
     names = [o.name for o in obs]
@@ -73,7 +71,6 @@ function _metts_setup(model::AbstractModel, ensemble::AbstractEnsemble, method::
         n in names && throw(ArgumentError(
             "the observable name \"$n\" is reserved by METTS; rename the observable"))
     end
-    cycle = collapse_cycle(method.collapse, model, ensemble)
     sites = make_sites(st, L; conserve = String[string(k) for k in keys(sector(ensemble))])
     terms = hamiltonian_terms(model)
     return (;
@@ -103,8 +100,8 @@ end
 `phi = e^{-βH/2}|state⟩/‖⋅‖`, by `s.nsteps` steps [`evolve_step`](@ref)`(s.propagator, …)` with
 truncation `s.method.cutoff`, `s.method.maxdim`. For a normalized `state`,
 `lognorm = ln‖e^{-βH/2}|state⟩‖`, so `exp(2 lognorm) = ⟨i|e^{-βH}|i⟩ = Z P(i)` for `state = |i⟩`.
-`info.truncerr` is the discarded weight summed over the steps; the error of `phi` is about
-`1 - |⟨φ|φ_exact⟩| ≲ ½(Σ_steps √truncerr)²`. At β = 0, `phi` is the normalized `state`.
+`info.truncerr` is the discarded weight summed over the steps. The heuristic estimate
+`1 - |⟨φ|φ_exact⟩| ≲ ½(Σ_steps √truncerr)²` covers truncation only. At β = 0, `phi` is normalized.
 `phi, lognorm = metts_evolve(s, state)` also works.
 """
 function metts_evolve(s::MettsSampler, state::MPS)
@@ -113,21 +110,21 @@ function metts_evolve(s::MettsSampler, state::MPS)
         normalize!(phi)
         return phi, lognorm(state), (; truncerr = 0.0)
     end
-    phi, ln, terr = state, 0.0, 0.0
+    phi, log_norm, truncerr = state, 0.0, 0.0
     for _ in 1:s.nsteps
-        phi, l, info = evolve_step(
+        phi, step_log_norm, info = evolve_step(
             s.propagator, phi; cutoff = s.method.cutoff, maxdim = s.method.maxdim
         )
-        ln += l
-        terr += info.truncerr
+        log_norm += step_log_norm
+        truncerr += info.truncerr
     end
-    return phi, ln, (; truncerr = terr)
+    return phi, log_norm, (; truncerr)
 end
 
 """
     measure(s::MettsSampler, phi::MPS) -> Dict{String,Float64}
 
-`⟨φ|O|φ⟩/⟨φ|φ⟩` for the observables `s.names` (per-site normalization as defined by each
+`⟨φ|O|φ⟩/⟨φ|φ⟩` for the observables `s.names` (normalization as defined by each
 observable), plus `"H"` = ⟨φ|H|φ⟩/⟨φ|φ⟩ and `"H2"` = ⟨φ|H²|φ⟩/⟨φ|φ⟩ for the whole system (not per
 site; [`expectation_squared`](@ref), exact).
 """
@@ -138,8 +135,9 @@ function measure(s::MettsSampler, phi::MPS)
     return m
 end
 
+_collapse_target(s::MettsSampler, k::Integer) = s.resolved[mod1(k, length(s.resolved))]
 collapse(rng::AbstractRNG, psi::MPS, s::MettsSampler, k::Integer) =
-    _collapse(rng, psi, s.resolved[mod1(k, length(s.resolved))])
+    _collapse(rng, psi, _collapse_target(s, k))
 
 """
     MettsChain
@@ -185,8 +183,9 @@ the ensemble (the β = 0 distribution), discards `nwarmup` samples and keeps `ns
 one chain of [`simulate`](@ref). Collapse `k` uses basis `cycle[mod1(k, end)]` (see
 [`collapse_cycle`](@ref)). At β = 0 the samples are independent uniform product states.
 
-`callback(phi, config, basis)` is called on every kept sample. Its return values are collected in
-`chain.extra`, e.g. for entanglement entropies or correlation matrices.
+`callback(phi, config, basis)` is called on every kept sample. `config` and `basis` describe the
+input to the evolution that produced `phi`, not the next collapse. Return values are collected
+in `chain.extra`, e.g. for entanglement entropies or correlation matrices.
 
 ```julia
 method = METTS(nsamples = 400, nchains = 4)
@@ -204,40 +203,46 @@ function metts_chain(
     nsamples ≥ 1 || throw(ArgumentError("nsamples must be ≥ 1, got $nsamples"))
     nwarmup ≥ 0 || throw(ArgumentError("nwarmup must be ≥ 0, got $nwarmup"))
     st, L = sitetype(s.model), nsites(s.model)
-    series = Dict(n => Float64[] for n in [s.names; "H"; "H2"; "maxlinkdim"; "truncerr"])
+    measured = [s.names; "H"; "H2"]
+    series = Dict(n => Float64[] for n in [measured; "maxlinkdim"; "truncerr"])
     configs, bases, extra = Vector{Int}[], CollapseBasis[], Any[]
-    function record!(phi, terr, config, basis)
+
+    function initial()
+        config = random_sector_state(rng, st, L, s.ensemble)
+        return config, _product_state(s.zbasis, s.sites, config)
+    end
+    function record!(phi, config, basis, truncerr)
         m = measure(s, phi)
-        for n in [s.names; "H"; "H2"]
+        for n in measured
             push!(series[n], m[n])
         end
         push!(series["maxlinkdim"], maxlinkdim(phi))
-        push!(series["truncerr"], terr)
+        push!(series["truncerr"], truncerr)
         push!(configs, config)
         push!(bases, basis)
         callback === nothing || push!(extra, callback(phi, config, basis))
         return nothing
     end
-    function initial()
-        config = random_sector_state(rng, st, L, s.ensemble)
-        return config, _product_state(s.zbasis, s.sites, config)
-    end
-    if s.nsteps == 0                      # β = 0: exact, independent uniform samples
+
+    if s.nsteps == 0  # β = 0: draw independent uniform states; no warm-up or collapse.
         for _ in 1:nsamples
             config, state = initial()
-            record!(state, 0.0, config, ZBasis())
+            record!(state, config, ZBasis(), 0.0)
         end
     else
         config, state = initial()
         basis = ZBasis()
         ntot = nwarmup + nsamples
         for k in 1:ntot
+            # Record the input labels with their evolved state, before drawing the next input.
             phi, _, info = metts_evolve(s, state)
-            k > nwarmup && record!(phi, info.truncerr, config, basis)
-            k == ntot && break            # the last sample is not collapsed
-            rb = s.resolved[mod1(k, length(s.resolved))]
-            config, state = _collapse(rng, phi, rb)
-            basis = rb.basis
+            if k > nwarmup
+                record!(phi, config, basis, info.truncerr)
+            end
+            k == ntot && break
+            target = _collapse_target(s, k)  # warm-up also advances the cycle
+            config, state = _collapse(rng, phi, target)
+            basis = target.basis
         end
     end
     return MettsChain(s.beta, L, copy(s.names), series, configs, bases, extra)
@@ -265,7 +270,7 @@ NamedTuple `(; value, error, tau_int, ess, rhat, error_within, error_between, nc
 
 The specific heat is a nonlinear function of two averages. Its value is
 `β²(mean(H2) - mean(H)² + error(H)²)/L`: the squared mean overestimates `⟨H⟩²` by the variance of
-the mean, `error(H)²`, which is added back. Its error, `tau_int` and `rhat` are those of the
+the mean, estimated by `error(H)²` and added back. Its error, `tau_int` and `rhat` are those of the
 linearized series `u = β²(H2 - 2 mean(H) H)/L`, which has the same fluctuations to first order
 (delta method).
 
@@ -280,9 +285,9 @@ function chain_estimates(chains::AbstractVector{MettsChain})
     all(c -> c.beta == c1.beta && c.L == c1.L && c.names == c1.names, chains) ||
         throw(ArgumentError(
             "chain_estimates: the chains must have the same β, system and observables"))
-    out = Dict{String, Any}(n => markov_estimate([c[n] for c in chains]) for n in c1.names)
+    out = Dict(n => markov_estimate([c[n] for c in chains]) for n in c1.names)
     hs, h2s = [c["H"] for c in chains], [c["H2"] for c in chains]
     out["specific_heat"] = _specific_heat_estimate(hs, h2s, c1.beta, c1.L)
-    return Dict{String, typeof(out["energy"])}(out)
+    return out
 end
 chain_estimates(c::MettsChain) = chain_estimates([c])

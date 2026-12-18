@@ -1,0 +1,32 @@
+% Single-ancilla system--bath scheme (used in lindblad_tutorial.tex, frame "Physical route: one
+% ancilla"): in every step a fresh ancilla qubit, prepared in |0> (or |1>),
+% is weakly coupled to the system through alpha A (x) |1><0| + h.c. with a random frequency omega,
+% and then reset. Averaging over the steps gives the channel e^{alpha^2 L} + O(alpha^4).
+% Build (in this folder):
+%   latexmk -pdf -interaction=nonstopmode -outdir=../_build/figures lindblad_ancilla.tex
+%   cp ../_build/figures/lindblad_ancilla.pdf .
+\documentclass[border=2pt]{standalone}
+\input{figstyle}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}[x=1cm, y=1cm]
+\def\ysys{1.35}
+\def\yan{0.35}
+% system register (three wires)
+\foreach \dd in {-0.12,0,0.12}
+  \draw[draw=pcol, line width=0.9pt] (0.9,{\ysys+\dd}) -- (6.8,{\ysys+\dd});
+\node[font=\footnotesize, text=pcol, anchor=east] at (0.85,\ysys) {system};
+% two steps: fresh ancilla, coupling, reset
+\foreach \xx in {1.05,3.95}{
+  \node[font=\footnotesize, text=atext, anchor=east] at ({\xx+0.3},\yan) {$|0\rangle$};
+  \draw[draw=atext, line width=1.1pt] ({\xx+0.32},\yan) -- ({\xx+2.05},\yan);
+  \filldraw[gate] ({\xx+0.55},{\yan-0.3}) rectangle ({\xx+1.55},{\ysys+0.33});
+  \node[font=\footnotesize, align=center] at ({\xx+1.05},{(\yan+\ysys)/2}) {couple\\[-1pt]$\alpha,\,\omega$};
+  % reset (measure and discard)
+  \filldraw[fill=white, draw=atext, line width=0.9pt] ({\xx+2.05},{\yan-0.2}) rectangle ({\xx+2.45},{\yan+0.2});
+  \draw[draw=atext, line width=0.8pt] ({\xx+2.12},{\yan-0.1}) arc (180:0:0.13);
+  \draw[draw=atext, line width=0.8pt] ({\xx+2.25},{\yan-0.1}) -- ++(0.1,0.2);
+}
+\node[font=\small, text=notecol] at (7.05,\ysys) {$\cdots$};
+\end{tikzpicture}
+\end{document}

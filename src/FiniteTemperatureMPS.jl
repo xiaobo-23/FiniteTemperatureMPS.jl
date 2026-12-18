@@ -25,7 +25,7 @@ Structure (see `README.md` and `DESIGN.md`):
 - `src/models/`: concrete models on any lattice (spin models, fermion models).
 - `src/ed/`: an independent ED for validation (bit-string ED, Lanczos, FTLM, free fermions).
 - `src/twod/`: towards 2D (more cylinder geometries, MPS orderings and their cost).
-- `src/methods/`: purification, METTS, and in `other/` XTRG and typicality.
+- `src/methods/`: purification, METTS, XTRG and random-MPS typicality.
 """
 module FiniteTemperatureMPS
 
@@ -78,13 +78,17 @@ export ThermalMethod, simulate, method_label, check_betas, standard_meta
 export ExactDiag, EDBasis, operator_matrix, ed_blocks, diagonalize, EDSpectrum, thermal_averages,
     eigen_expectations
 
-# --- models, then the code built on them: validation ED, 2D tools, methods -------------------
+# --- models, independent references and cylinder geometries --------------------------------
 include("models/spin.jl")
 include("models/fermion.jl")
 include("ed/ed.jl")
 include("twod/twod.jl")
+
+# --- thermal methods -----------------------------------------------------------------------
 include("methods/purification.jl")
 include("methods/metts.jl")
-include("methods/other/other.jl")
+include("methods/mpo_helpers.jl")
+include("methods/xtrg.jl")
+include("methods/typicality.jl")
 
 end # module

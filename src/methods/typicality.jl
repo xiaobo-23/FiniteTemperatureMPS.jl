@@ -1,4 +1,6 @@
 # Typicality: thermal pure quantum states with MPS (random-state sampling).
+# Start at `simulate` below; mpo_helpers.jl supplies the charge checks and ln D. See
+# tutorial/hands_on/typicality.md for a four-site example traced through the code.
 #
 # Idea (quantum typicality; TPQ states: Sugiura & Shimizu, PRL 108, 240401 (2012) and 111, 010401
 # (2013); with MPS: Garnerone, de Oliveira, Zanardi, PRA 81, 032336 (2010); Iwaki, Shimizu, Hotta,
@@ -46,6 +48,8 @@
 # importance-sampled at each β (smaller variance at low T) but correlated and need burn-in.
 # Compared with purification: no ancillas (bond dimension of a pure state, not of a density
 # matrix), embarrassingly parallel, but statistical errors.
+
+export Typicality
 
 """
     Typicality(; nsamples = 64, nchains = 4, dbeta = 0.05, cutoff = 1e-10, maxdim = 200,

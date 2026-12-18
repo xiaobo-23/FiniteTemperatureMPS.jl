@@ -1,0 +1,26 @@
+# Hubbard model on a 6 x 2 ladder (Cylinder with Ly = 2: open in y), U = 4, half filling in the
+# canonical ensemble Nup = Ndn = 6 (853776 states: ED is too big; purification and METTS are
+# compared with each other).
+output = "output/hubbard_ladder"
+model = "Hubbard(t = 1.0, U = 4.0)"
+ensemble = { type = "Canonical", Nup = 6, Ndn = 6 }
+betas = { start = 0.25, stop = 4, length = 5, spacing = "log" }
+
+[lattice]
+type = "Cylinder"
+Lx = 6
+Ly = 2
+
+[[method]]
+type = "Purification"
+dbeta = 0.05
+cutoff = 1e-9
+maxdim = 600
+
+[[method]]
+type = "METTS"
+nsamples = 400
+dbeta = 0.05
+cutoff = 1e-9
+maxdim = 400
+seed = 7

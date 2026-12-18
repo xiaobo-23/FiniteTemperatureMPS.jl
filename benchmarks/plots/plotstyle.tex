@@ -1,0 +1,47 @@
+% Style of the benchmark plots: the tutorial figure style (colors, fonts) plus pgfplots.
+% Each plot does
+%   \documentclass[border=2pt]{standalone}
+%   \input{plotstyle}
+% and reads tables written by benchmarks/collect.jl from data/. The case is a macro, so one
+% source gives the figure of any case:  \providecommand{\benchcase}{B5}  (see build.sh).
+\input{../../tutorial/figures/figstyle}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+\pgfplotsset{
+  bench/.style={
+    width=6.6cm, height=4.6cm, scale only axis=false,
+    tick label style={font=\footnotesize}, label style={font=\small},
+    legend style={font=\footnotesize, draw=none, fill=white, fill opacity=0.85, text opacity=1,
+      inner sep=1pt, row sep=-1pt, cells={anchor=west}},
+    legend cell align=left,
+    every axis plot/.append style={line width=0.9pt},
+    unbounded coords=discard, filter discard warning=false,
+    axis line style={leg}, tick style={leg},
+  },
+  % exact reference: a smooth line
+  refline/.style={black!75, solid, no marks, line width=1.1pt},
+  % one style per method; points for MPS methods, points with error bars for sampling
+  purif/.style={pcol, only marks, mark=*, mark size=1.9pt},
+  purifline/.style={pcol, mark=*, mark size=1.7pt},
+  metts/.style={fcol, only marks, mark=square*, mark size=1.7pt,
+    error bars/.cd, y dir=both, y explicit, error bar style={line width=0.8pt}},
+  mettsline/.style={fcol, mark=square*, mark size=1.6pt},
+  third/.style={gcol, mark=triangle*, mark size=2.1pt},
+  fourth/.style={acol!90!black, mark=diamond*, mark size=2.1pt},
+  % XTRG (deterministic, like purification) and typicality (sampling, with error bars)
+  xtrg/.style={gcol, only marks, mark=triangle*, mark size=2.2pt},
+  xtrgline/.style={gcol, mark=triangle*, mark size=2.1pt},
+  typ/.style={acol!90!black, only marks, mark=diamond*, mark size=2.2pt,
+    error bars/.cd, y dir=both, y explicit, error bar style={line width=0.8pt}},
+  typline/.style={acol!90!black, mark=diamond*, mark size=2.1pt},
+  guide/.style={leg, dashed, no marks, line width=0.8pt},
+  % resolution of a reference with error bars (2 sigma_ref): a horizontal bar per point
+  floor/.style={leg, only marks, mark=-, mark size=7pt, mark options={line width=1.3pt}},
+}
+% x axis in temperature (log scale) with T = 1/beta in units of the coupling
+\pgfplotsset{
+  Taxis/.style={xmode=log, xlabel={$T$}, log basis x=10,
+    xtick={0.125,0.25,0.5,1,2,4}, xticklabels={$\frac18$,$\frac14$,$\frac12$,1,2,4}},
+}

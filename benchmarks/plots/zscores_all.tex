@@ -1,0 +1,43 @@
+% Error-bar check over all benchmark cases of one method with standard errors (default METTS;
+% \def\benchmethod{typicality} for typicality): z = (X - X_ref)/sqrt(sigma^2 + sigma_ref^2) for
+% every (beta, column) point. Within a case beta grows from left to right (1/4 ... 8). Shaded:
+% |z| < 1 and |z| < 2, which hold for 68% and 95% of the points if the error bars are right.
+% Rings: the method flags its error bars at that beta (meta converged = false).
+% Data: data/zscores_<method>.txt and data/zscores_<method>_cases.txt (benchmarks/collect.jl).
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\usepackage{pgfplotstable}
+\providecommand{\benchmethod}{metts}
+\newcommand{\zfile}{data/zscores_\benchmethod.txt}
+\pgfplotstableread{data/zscores_\benchmethod_cases.txt}\casetab
+\pgfplotstablegetrowsof{\casetab}
+\pgfmathtruncatemacro{\ncases}{\pgfplotsretval}
+\pgfmathsetmacro{\xlo}{0.45}
+\pgfmathsetmacro{\xhi}{\ncases + 0.55}
+\pgfmathsetmacro{\lastsep}{\ncases - 0.5}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{axis}[bench, width=11cm, height=5cm, xmin=\xlo, xmax=\xhi,
+  xtick={1,...,\ncases}, xticklabels from table={\casetab}{case}, major x tick style={draw=none},
+  xlabel={benchmark case ($\beta=\frac14\ldots8$ from left to right)},
+  ylabel={$z = (X - X_\mathrm{ref})/\sigma$}, ymin=-5, ymax=5, ytick={-4,-2,...,4},
+  legend pos=outer north east]
+\fill[gcol!10] (axis cs:\xlo,-2) rectangle (axis cs:\xhi,2);
+\fill[gcol!22] (axis cs:\xlo,-1) rectangle (axis cs:\xhi,1);
+\draw[leg, line width=0.6pt] (axis cs:\xlo,0) -- (axis cs:\xhi,0);
+\ifnum\ncases>1
+  \pgfplotsinvokeforeach{1.5,2.5,...,\lastsep}{\draw[leg!50, line width=0.4pt] (axis cs:#1,-5) -- (axis cs:#1,5);}
+\fi
+\addplot[mettsline, only marks, restrict expr to domain={\thisrow{kind}}{0:0}]
+  table[x expr=\thisrow{x} - 0.035, y=z] {\zfile}; \addlegendentry{$E/L$}
+\addplot[third, only marks, restrict expr to domain={\thisrow{kind}}{1:1}]
+  table[x expr=\thisrow{x} + 0.035, y=z] {\zfile}; \addlegendentry{$C/L$}
+\addplot[leg, only marks, mark=*, mark size=1.3pt, restrict expr to domain={\thisrow{kind}}{2:2}]
+  table[x=x, y=z] {\zfile}; \addlegendentry{other}
+\addplot[black!70, only marks, mark=o, mark size=3.2pt, line width=0.5pt,
+  restrict expr to domain={\thisrow{flagged}}{1:1}]
+  table[x expr=\thisrow{x} + 0.035*(\thisrow{kind} == 1) - 0.035*(\thisrow{kind} == 0), y=z] {\zfile}; \addlegendentry{flagged $\beta$}
+\end{axis}
+\end{tikzpicture}
+\end{document}

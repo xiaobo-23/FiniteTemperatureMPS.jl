@@ -1,0 +1,32 @@
+% Cost and accuracy vs cylinder circumference Ly for the width family W1-W4 (Heisenberg, 6 x Ly,
+% Sz = 0, up to beta = 4): run time, largest bond dimension, and the largest energy error over beta,
+% purification and METTS. The references of Ly = 3, 4 are FTLM with error bars: bars mark 2 sigma_ref,
+% below which an error is not resolved (Ly = 1, 2: exact ED, no bar). Legends above the panels:
+% the methods above the first, the reference bar above the third.
+% Data: data/width_{purification,metts,reference}.txt (benchmarks/collect.jl).
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\newcommand{\purfile}{data/width_purification.txt}
+\newcommand{\metfile}{data/width_metts.txt}
+\newcommand{\reffile}{data/width_reference.txt}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[bench, group style={group size=3 by 1, horizontal sep=1.45cm},
+  width=5.3cm, height=4.6cm, ymode=log, xlabel={circumference $L_y$}, xtick={1,2,3,4}, xmin=0.7, xmax=4.3,
+  enlarge y limits=0.1, legend style={at={(0.5,1.03)}, anchor=south, legend columns=-1}]
+\nextgroupplot[ylabel={run time (s)}, log ticks with fixed point, ytick={0.1,1,10,100,1000,10000,100000}]
+\IfFileExists{\purfile}{\addplot[purifline] table[x=Ly, y=time_s] {\purfile}; \addlegendentry{purification}}{}
+\IfFileExists{\metfile}{\addplot[mettsline] table[x=Ly, y=time_s] {\metfile}; \addlegendentry{METTS}}{}
+\nextgroupplot[ylabel={max bond dimension $\chi$}, log ticks with fixed point,
+  ytick={10,20,50,100,200,500,1000,2000,5000}]
+\IfFileExists{\purfile}{\addplot[purifline] table[x=Ly, y=maxlinkdim] {\purfile};}{}
+\IfFileExists{\metfile}{\addplot[mettsline] table[x=Ly, y=maxlinkdim] {\metfile};}{}
+\nextgroupplot[ylabel={max $|E - E_\mathrm{ref}|/L$}]
+\IfFileExists{\purfile}{\addplot[purifline, forget plot] table[x=Ly, y=errmax_energy] {\purfile};}{}
+\IfFileExists{\metfile}{\addplot[mettsline, forget plot] table[x=Ly, y=errmax_energy] {\metfile};}{}
+\IfFileExists{\reffile}{\addplot[floor] table[x=Ly, y expr=2*\thisrow{referrmax_energy}] {\reffile};
+  \addlegendentry{FTLM $2\sigma$}}{}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

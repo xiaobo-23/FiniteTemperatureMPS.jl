@@ -1,0 +1,43 @@
+# METTS: Markov chain of minimally entangled typical thermal states (src/methods/metts.jl).
+#   julia --project=. benchmarks/run.jl B5 metts
+#   julia --project=. benchmarks/run.jl B5 metts nsamples=100 seed=2 --tag=short
+# Every key of [params] is passed to METTS(; …) unchanged.
+#
+# results/B{1,2,5,6,7,9}_metts.dat are imported (--import) from examples/output/metts_B*.dat
+# (examples/metts_benchmarks.jl, ≈ 2.3 h in total) with these settings, except that every β was
+# a separate run with its own number of samples (listed below; high T gets more: cheap per
+# sample, longest τ_int) and seed 100·case + k. A harness run uses one nsamples for all β.
+method = "METTS"
+
+[params]
+nsamples = 400           # samples per β, the total over the chains (after warm-up)
+nchains = 4              # independent chains per β (error bars, Gelman–Rubin R̂)
+nwarmup = 10             # discarded samples per chain and β
+dbeta = 0.1              # step bias ∝ dbeta²; E/L at β = 2: 8e-6 (B1), 5e-5 (B5), 2e-5 (B7)
+cutoff = 1e-10           # truncation bias ≈ 3e-6 per site at β = 2 (B1, B5, B7)
+maxdim = 300
+seed = 1                 # chain c at the k-th β uses metts_rng(seed, k, c)
+# evolver = ":auto"      # default: TEBD if the largest Trotter gate has d^w ≤ 64, else SwapTEBD
+
+# Per-case overrides (keys as in [params]; `betas` sets the case's β grid). Comments: samples of
+# the imported runs at β = 0.25, 0.5, 1, 2, 4, 8.
+[case.B1]
+nsamples = 400           # imported: 800, 800, 400, 400, 200, 200
+
+[case.B2]
+nsamples = 200           # imported: 400, 400, 200, 200, 100, 100
+
+[case.B5]
+nsamples = 200           # imported: 400, 400, 400, 200, 200, 100
+
+[case.B6]
+betas = [0.25, 0.5, 1, 2, 4]
+nsamples = 200           # imported: 200, 200, 200, 100, 100
+
+[case.B7]
+nsamples = 200           # imported: 400, 400, 200, 200, 100, 100
+
+[case.B9]
+betas = [0.25, 0.5, 1, 2, 4]
+nwarmup = 40             # L = 32: the chains relax over ≈ 30 samples at β = 4 (warm-up ∝ L²)
+nsamples = 200           # imported: 400, 400, 200, 200, 100

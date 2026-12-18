@@ -1,0 +1,27 @@
+# Heisenberg chain, L = 12, Sz = 0: exact diagonalization as the reference, purification with
+# dβ = 0.1 and 0.05 extrapolated to dβ → 0 (Richardson), and a short METTS run.
+#   julia --project=. scripts/run_thermal.jl scripts/examples/heisenberg_chain.toml
+output = "output/heisenberg_L12"
+lattice = "Chain(12)"
+model = "Heisenberg(J = 1.0)"
+ensemble = "Canonical(Sz = 0)"
+betas = [0.2, 0.5, 1, 2, 4, 8]     # β steps are multiples of dbeta = 0.1, as Richardson needs
+
+[[method]]
+type = "ExactDiag"
+reference = true
+
+[[method]]
+type = "Purification"
+dbeta = 0.1
+cutoff = 1e-10
+maxdim = 200
+richardson = true          # also runs dbeta = 0.05 and writes <output>_purif_richardson.dat
+
+[[method]]
+type = "METTS"
+nsamples = 200
+dbeta = 0.1
+cutoff = 1e-10
+maxdim = 100
+seed = 1

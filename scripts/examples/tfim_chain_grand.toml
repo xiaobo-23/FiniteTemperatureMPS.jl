@@ -1,0 +1,16 @@
+# Transverse-field Ising chain at the critical field (no conserved charges, so the ensemble is
+# the full Hilbert space): ED reference and purification on a dense log-spaced temperature grid.
+output = "output/tfim_L12"
+lattice = "Chain(12)"
+model = "TransverseFieldIsing(J = 1.0, hx = 1.0)"
+betas = { start = 0.1, stop = 10, length = 11, spacing = "log" }
+
+[[method]]
+type = "ExactDiag"
+reference = true
+
+[[method]]
+type = "Purification"
+dbeta = 0.05
+cutoff = 1e-10
+maxdim = 200

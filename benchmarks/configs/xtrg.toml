@@ -1,0 +1,7 @@
+# XTRG: rho(2b) = rho(b)'rho(b) with MPOs (docs/other_methods.md §5). Geometric beta grids.
+#   julia --project=. benchmarks/run.jl B1 xtrg --scan=maxdim:50,100,200
+method = "XTRG"
+[params]
+maxdim = 200             # MPO bond dimension: the accuracy parameter (no Trotter error)
+cutoff = 1e-24           # keep tiny: truncations at high T are amplified by the squarings
+fit_sweeps = 1           # variational fit of each product; required on cylinders

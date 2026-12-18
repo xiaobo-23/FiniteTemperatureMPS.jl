@@ -1,0 +1,45 @@
+% Step-size convergence of purification: largest deviation over beta from the reference vs
+% the imaginary-time step d-beta (log-log), with a d-beta^2 guide line (through the finest energy
+% point, shifted down by 4 so that it does not hide the data) and the Richardson extrapolation of
+% the two finest runs (open circles at the finest d-beta, colors as the columns). Right: |E - E_ref| at single beta
+% (beta_3, beta_4, beta_6 of the grid: 1, 2 and 8 for the default grids).
+% Data: data/<case>_purification[_<tag>]_scan_dbeta.txt (run.jl --scan=dbeta:... [--tag=<tag>];
+% collect.jl); \benchscan selects the tag. Use a beta grid that is a multiple of the largest
+% d-beta, else the steps do not halve exactly (run.jl warns).
+\documentclass[border=2pt]{standalone}
+\input{plotstyle}
+\providecommand{\benchcase}{B5}
+\providecommand{\benchmethod}{purification}
+\providecommand{\benchscan}{}
+\newcommand{\scanfile}{data/\benchcase_\benchmethod\ifx\benchscan\empty\else_\benchscan\fi_scan_dbeta.txt}
+% tick labels: the scanned values as written in the table
+\IfFileExists{\scanfile}{\pgfplotsset{scanticks/.style={xticklabels from table={\scanfile}{value}}}}
+  {\pgfplotsset{scanticks/.style={}}}
+\begin{document}
+\sffamily\sansmath
+\begin{tikzpicture}
+\begin{groupplot}[bench, group style={group size=2 by 1, horizontal sep=1.6cm},
+  width=6.2cm, height=4.6cm, xmode=log, ymode=log, xlabel={$d\beta$},
+  xtick=data, scanticks, enlarge y limits=0.12,                       % ticks at the scanned values
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=3}]
+\nextgroupplot[ylabel={$\max_\beta |X - X_\mathrm{ref}|$}]
+\IfFileExists{\scanfile}{
+  \addplot[purifline] table[x=value, y=errmax_energy] {\scanfile}; \addlegendentry{$E/L$}
+  \addplot[mettsline] table[x=value, y=errmax_specific_heat] {\scanfile}; \addlegendentry{$C/L$}
+  \addplot[third] table[x=value, y=errmax_lnZ] {\scanfile}; \addlegendentry{$\ln Z/L$}
+  \addplot[guide] table[x=value, y expr=0.25*\thisrow{guide_energy}] {\scanfile};   % below E/L
+  \addlegendentry{$\propto d\beta^2$}
+  \addplot[pcol, only marks, mark=o, mark size=3pt, line width=1pt] table[x=value, y=errrich_energy] {\scanfile};
+  \addlegendentry{Richardson}
+  \addplot[fcol, only marks, mark=o, mark size=3pt, line width=1pt, forget plot] table[x=value, y=errrich_specific_heat] {\scanfile};
+  \addplot[gcol, only marks, mark=o, mark size=3pt, line width=1pt, forget plot] table[x=value, y=errrich_lnZ] {\scanfile};
+}{\addplot[draw=none] coordinates {(0.025,1e-7) (0.2,1e-3)};}
+\nextgroupplot[ylabel={$|E - E_\mathrm{ref}|/L$}]
+\IfFileExists{\scanfile}{
+  \addplot[purifline] table[x=value, y=err_energy_b3] {\scanfile}; \addlegendentry{$\beta = 1$}
+  \addplot[mettsline] table[x=value, y=err_energy_b4] {\scanfile}; \addlegendentry{$\beta = 2$}
+  \addplot[third] table[x=value, y=err_energy_b6] {\scanfile}; \addlegendentry{$\beta = 8$}
+}{\addplot[draw=none] coordinates {(0.025,1e-7) (0.2,1e-3)};}
+\end{groupplot}
+\end{tikzpicture}
+\end{document}

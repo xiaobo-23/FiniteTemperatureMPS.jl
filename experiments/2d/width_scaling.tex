@@ -1,0 +1,136 @@
+% Width scaling of purification on Cylinder(4, Ly) (docs/2D_ROADMAP.md §4–§5).
+%
+%   cd finite_temperature/experiments/2d && pdflatex width_scaling.tex
+%
+% Data: experiments/2d/data/fig_*.dat, written by experiments/2d/analyze.jl from the runs of
+% width_scaling.jl, evolver_cost.jl and ed_reference.jl. Panels (described in the roadmap):
+%   (a) Heisenberg, β = 2: error of E/N vs χ, one curve per width (exact references up to
+%       Ly = 4, FTLM references with σE ≈ 3e-4 for Ly = 5, 6)
+%   (b) free spinless fermions, β = 2: the same (exact references for all widths); the legend
+%       of the widths is shared by (a) and (b) and placed above them
+%   (c) χ*(E, 10⁻³), the χ beyond which the error of E/N stays below 10⁻³, vs Ly (β = 0.5, 1, 2)
+%   (d) entanglement entropy of the purification across the middle cut vs Ly (largest χ;
+%       β = 0.5 and 1; converged up to Ly = 4, lower bounds at Ly ≥ 5, where it still grows by
+%       3–25 % from χ = 128 to 256)
+%   (e) time per step vs Ly at χ = 128 (Heisenberg, ancilla layout) of SwapTEBD, TDVP, TDVP
+%       without expansion and TEBD (up to Ly = 4, where its 9-site gates make a step 65× slower
+%       than SwapTEBD); legend below the panel
+%   (f) accumulated truncation error at χ = 128 vs Ly
+% Solid symbols: Heisenberg; open symbols: free fermions.
+\documentclass[border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+% Okabe–Ito colors (as in tutorial/figures/figstyle.tex)
+\definecolor{c1}{HTML}{0072B2}
+\definecolor{c2}{HTML}{E69F00}
+\definecolor{c3}{HTML}{009E73}
+\definecolor{c4}{HTML}{CC79A7}
+\definecolor{c5}{HTML}{D55E00}
+\definecolor{c6}{HTML}{56B4E9}
+\definecolor{target}{HTML}{8A9099}
+
+\pgfplotsset{
+  every axis/.append style={
+    width=5.4cm, height=4.6cm, font=\footnotesize,
+    tick label style={font=\scriptsize}, label style={font=\footnotesize},
+    legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.85, text opacity=1,
+      inner sep=1pt, row sep=-2pt},
+    legend cell align=left, unbounded coords=discard,
+  },
+  ly2/.style={c1, mark=*, mark size=1.5pt, thick},
+  ly3/.style={c2, mark=square*, mark size=1.4pt, thick},
+  ly4/.style={c3, mark=triangle*, mark size=1.8pt, thick},
+  ly5/.style={c4, mark=diamond*, mark size=1.8pt, thick},
+  ly6/.style={c5, mark=pentagon*, mark size=1.7pt, thick},
+  heis/.style={thick, mark size=1.6pt},
+  ff/.style={thick, dashed, mark size=1.6pt, mark options={solid, fill=white}},
+}
+\tikzset{panel/.style={anchor=north west, font=\footnotesize, inner sep=1pt}}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=3 by 2, horizontal sep=1.5cm, vertical sep=1.25cm}]
+
+% (a) Heisenberg, β = 2: |ΔE|/N vs χ
+\nextgroupplot[xmode=log, ymode=log, log basis x=2, xlabel={$\chi$}, ylabel={$|\Delta E|/N$},
+  xmin=12, xmax=700, ymin=1e-6, ymax=1, legend to name=lywidth, legend columns=5,
+  legend style={/tikz/every even column/.append style={column sep=6pt}}]
+\addplot[target, dotted, thick, forget plot] coordinates {(12,1e-3) (700,1e-3)};
+\addplot[ly2] table[x=chi, y=errE] {data/fig_err_heisenberg_beta2_Ly2.dat};
+\addplot[ly3] table[x=chi, y=errE] {data/fig_err_heisenberg_beta2_Ly3.dat};
+\addplot[ly4] table[x=chi, y=errE] {data/fig_err_heisenberg_beta2_Ly4.dat};
+\addplot[ly5] table[x=chi, y=errE] {data/fig_err_heisenberg_beta2_Ly5.dat};
+\addplot[ly6] table[x=chi, y=errE] {data/fig_err_heisenberg_beta2_Ly6.dat};
+\legend{$L_y=2$, $L_y=3$, $L_y=4$, $L_y=5$, $L_y=6$}
+\node[panel, anchor=north east] at (rel axis cs:0.98,0.98) {(a)};
+
+% (b) free fermions, β = 2: |ΔE|/N vs χ
+\nextgroupplot[xmode=log, ymode=log, log basis x=2, xlabel={$\chi$}, ylabel={$|\Delta E|/N$},
+  xmin=12, xmax=700, ymin=1e-6, ymax=1]
+\addplot[target, dotted, thick, forget plot] coordinates {(12,1e-3) (700,1e-3)};
+\addplot[ly2] table[x=chi, y=errE] {data/fig_err_freefermion_beta2_Ly2.dat};
+\addplot[ly3] table[x=chi, y=errE] {data/fig_err_freefermion_beta2_Ly3.dat};
+\addplot[ly4] table[x=chi, y=errE] {data/fig_err_freefermion_beta2_Ly4.dat};
+\addplot[ly5] table[x=chi, y=errE] {data/fig_err_freefermion_beta2_Ly5.dat};
+\addplot[ly6] table[x=chi, y=errE] {data/fig_err_freefermion_beta2_Ly6.dat};
+\node[panel, anchor=north east] at (rel axis cs:0.98,0.98) {(b)};
+
+% (c) χ*(E, 1e-3) vs Ly
+\nextgroupplot[ymode=log, log basis y=2, xlabel={$L_y$}, ylabel={$\chi^*$ ($|\Delta E|/N<10^{-3}$)},
+  xmin=1.7, xmax=6.3, xtick={2,3,4,5,6}, ymin=8, ymax=1024, legend pos=south east]
+\addplot[heis, c3, mark=triangle*] table[x=Ly, y=chistarE] {data/fig_chistar_heisenberg_beta0.5.dat};
+\addplot[heis, c1, mark=*] table[x=Ly, y=chistarE] {data/fig_chistar_heisenberg_beta1.dat};
+\addplot[heis, c5, mark=square*] table[x=Ly, y=chistarE] {data/fig_chistar_heisenberg_beta2.dat};
+\addplot[ff, c3, mark=triangle*] table[x=Ly, y=chistarE] {data/fig_chistar_freefermion_beta0.5.dat};
+\addplot[ff, c1, mark=*] table[x=Ly, y=chistarE] {data/fig_chistar_freefermion_beta1.dat};
+\addplot[ff, c5, mark=square*] table[x=Ly, y=chistarE] {data/fig_chistar_freefermion_beta2.dat};
+\legend{$\beta=0.5$, $\beta=1$, $\beta=2$}
+\node[panel] at (rel axis cs:0.02,0.98) {(c)};
+
+% (d) S_mid vs Ly at the largest χ (β = 0.5, 1; lower bounds at Ly ≥ 5)
+\nextgroupplot[xlabel={$L_y$}, ylabel={$S_{\mathrm{mid}}$}, xmin=1.7, xmax=6.3, xtick={2,3,4,5,6},
+  ymin=0, ymax=2.6, legend pos=north west]
+\addplot[heis, c3, mark=triangle*] table[x=Ly, y=Smid] {data/fig_chistar_heisenberg_beta0.5.dat};
+\addplot[heis, c1, mark=*] table[x=Ly, y=Smid] {data/fig_chistar_heisenberg_beta1.dat};
+\addplot[ff, c3, mark=triangle*] table[x=Ly, y=Smid] {data/fig_chistar_freefermion_beta0.5.dat};
+\addplot[ff, c1, mark=*] table[x=Ly, y=Smid] {data/fig_chistar_freefermion_beta1.dat};
+\addlegendimage{black, thick}
+\addlegendimage{black, thick, dashed}
+\legend{$\beta=0.5$, $\beta=1$, Heisenberg, free fermions}
+\node[panel, anchor=south east] at (rel axis cs:0.98,0.02) {(d)};
+
+% (e) time per step vs Ly at χ = 128 (Heisenberg, ancilla layout); legend below the panel
+\nextgroupplot[ymode=log, xlabel={$L_y$}, ylabel={time per step (s)}, xmin=1.7, xmax=6.3,
+  xtick={2,3,4,5,6}, ymin=0.03, ymax=300, legend to name=evolvers, legend columns=2,
+  legend style={/tikz/every even column/.append style={column sep=6pt}}]
+\addplot[c1, mark=*, thick, mark size=1.5pt] table[x=Ly, y=SwapTEBD] {data/fig_cost_heisenberg_ancilla_chi128.dat};
+\addplot[c5, mark=square*, thick, mark size=1.4pt] table[x=Ly, y=TDVP] {data/fig_cost_heisenberg_ancilla_chi128.dat};
+\addplot[c2, mark=diamond*, thick, mark size=1.8pt] table[x=Ly, y=TDVP_noexp] {data/fig_cost_heisenberg_ancilla_chi128.dat};
+\addplot[c3, mark=triangle*, thick, mark size=1.8pt] table[x=Ly, y=TEBD] {data/fig_cost_heisenberg_ancilla_chi128.dat};
+\legend{SwapTEBD, TDVP, {TDVP, no exp.}, TEBD}
+\node[panel, anchor=south east] at (rel axis cs:0.98,0.02) {(e)};
+
+% (f) Σ truncation error at χ = 128 vs Ly
+\nextgroupplot[ymode=log, xlabel={$L_y$}, ylabel={$\sum\varepsilon_{\mathrm{trunc}}$ ($\chi=128$)},
+  xmin=1.7, xmax=6.3, xtick={2,3,4,5,6}, ymin=1e-11, ymax=1, legend pos=south east]
+\addplot[heis, c1, mark=*] table[x=Ly, y=b1] {data/fig_trunc_heisenberg_chi128.dat};
+\addplot[heis, c5, mark=square*] table[x=Ly, y=b2] {data/fig_trunc_heisenberg_chi128.dat};
+\addplot[heis, c3, mark=triangle*] table[x=Ly, y=b4] {data/fig_trunc_heisenberg_chi128.dat};
+\addplot[ff, c1, mark=*] table[x=Ly, y=b1] {data/fig_trunc_freefermion_chi128.dat};
+\addplot[ff, c5, mark=square*] table[x=Ly, y=b2] {data/fig_trunc_freefermion_chi128.dat};
+\addplot[ff, c3, mark=triangle*] table[x=Ly, y=b4] {data/fig_trunc_freefermion_chi128.dat};
+\legend{$\beta=1$, $\beta=2$, $\beta=4$}
+\node[panel] at (rel axis cs:0.02,0.98) {(f)};
+
+\end{groupplot}
+% shared legend of (a) and (b), above them
+\path (group c1r1.north) -- (group c2r1.north) node[midway, above=2pt] {\ref{lywidth}};
+% legend of (e), below it
+\node[anchor=north] at (group c2r2.outer south) {\ref{evolvers}};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,10 @@
+# Exact diagonalization (core ExactDiag) as a "method": dense diagonalization per symmetry block.
+#   julia --project=. benchmarks/run.jl B5 ed
+method = "ExactDiag"
+
+[params]
+maxstates = 300_000      # bound on the total number of states
+maxblock = 8_000         # bound on one dense block (8 000: about a minute, 0.5 GB)
+
+[case.B3]
+maxblock = 13_000        # 12 870 states in the Sz = 0 sector: 7.6 min, 3.9 GB (data/reference/README.md)

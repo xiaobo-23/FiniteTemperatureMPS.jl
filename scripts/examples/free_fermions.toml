@@ -1,0 +1,18 @@
+# Spinless fermions on a 14-site chain without interaction (V = 0), grand canonical at μ = 0.3:
+# a free-fermion problem, so ED of 2^14 = 16384 states checks the fermion signs of the tensor
+# codes (the exact single-particle result is free_fermion_thermodynamics).
+output = "output/free_fermions_L14"
+lattice = "Chain(14)"
+model = "SpinlessFermions(t = 1.0, V = 0.0, mu = 0.3)"
+ensemble = "GrandCanonical"
+betas = [0.5, 1, 2, 4]
+
+[[method]]
+type = "ExactDiag"
+reference = true
+
+[[method]]
+type = "Purification"
+dbeta = 0.05
+cutoff = 1e-10
+maxdim = 200

@@ -1,0 +1,59 @@
+# Purification: |ψ(β)⟩ = e^{-βH/2}|ψ(0)⟩ on the physical + ancilla MPS (src/methods/purification.jl).
+#   julia --project=. benchmarks/run.jl B5 purification            # convergence check (below)
+#   julia --project=. benchmarks/run.jl B5 purification --plain    # one run with [params]
+#   julia --project=. benchmarks/run.jl B1 purification --scan=dbeta:0.25,0.125,0.0625
+#   (scans are single runs; scanned dbeta values must divide every β step of the grid,
+#   see benchmarks/README.md)
+# Every key of [params] is passed to Purification(; …) unchanged.
+method = "Purification"
+
+[params]
+dbeta = 0.1              # coarse step; the convergence check adds dbeta/2 (step error ∝ dbeta²)
+cutoff = 1e-12           # discarded weight per SVD; error floor ≈ 1–20 √cutoff: cutoff ≲ target²
+maxdim = 500             # bond-dimension cap
+# evolver = ":auto"      # default: TEBD if the largest Trotter gate has d^w ≤ 128, else SwapTEBD;
+#                        # or "TEBD", "SwapTEBD", "TDVP", {type = "TDVP", krylovdim = 3}
+
+# Every run except --scan and --plain is convergence_check(Purification(…), …; these keywords):
+# runs with dbeta and dbeta/2 (every step split in two) → Richardson extrapolation, then the
+# dbeta/2 run again with maxdim/2 and cutoff×100. Error bars d<col> = |Richardson correction| +
+# |change|: a systematic, conservative error estimate (collect.jl checks |err| ≤ d<col>).
+[convergence]
+dbeta_levels = 2
+maxdim_factor = 0.5
+cutoff_factor = 100
+
+# The final benchmark settings, as in examples/purification_benchmarks.jl (results imported from
+# examples/output/ or re-run with these lines; ≤ 8 min per case at load ≈ 4).
+[case.B1]
+cutoff = 1e-13
+maxdim = 400
+
+[case.B4]                # transverse-field Ising: no conserved charge, dense tensors
+cutoff = 1e-13
+maxdim = 400
+
+[case.B5]
+cutoff = 1e-11
+maxdim = 500
+
+[case.B7]                # TEBD with 7-site gates (d^w = 128); truncation-limited at low T
+dbeta = 0.2
+cutoff = 1e-11
+maxdim = 512
+betas = [0.25, 0.5, 1.0, 2.0, 4.0]
+
+[case.B2]                # TEBD with 7-site gates (d^w = 128); truncation-limited at low T
+dbeta = 0.2
+cutoff = 1e-11
+maxdim = 256
+
+[case.B6]                # Hubbard ladder: SwapTEBD (d^w = 1024); needs χ ≳ 10³ from β ≈ 1
+cutoff = 1e-10
+maxdim = 2048
+betas = [0.25, 0.5, 1.0, 2.0]
+
+[case.B9]                # L = 32, no exact reference: compared with the other methods
+cutoff = 1e-12
+maxdim = 400
+betas = [0.25, 0.5, 1.0, 2.0, 4.0]

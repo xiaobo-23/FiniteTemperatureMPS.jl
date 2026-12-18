@@ -22,11 +22,10 @@ export entropy_from_energy
 #     P(i) = ⟨i|e^{-βH}|i⟩/Z,        |φ_i⟩ = e^{-βH/2}|i⟩ / ⟨i|e^{-βH}|i⟩^{1/2}.
 #
 # P(i) ≥ 0 and Σ_i P(i) = 1, so ⟨O⟩_β is the average of ⟨φ_i|O|φ_i⟩ over i drawn from P. The
-# METTS |φ_i⟩ are pure states, evolved in imaginary time from a product state. Their entanglement
-# is that of a pure state at "temperature" β: small at high temperature, at most that of the
-# ground state at low temperature. A purification of e^{-βH} needs about the square of the
-# ground-state bond dimension at low temperature, so METTS reaches larger systems (wider
-# cylinders); the price is a statistical error.
+# METTS |φ_i⟩ are pure states, evolved in imaginary time from products of sites or small blocks.
+# At low temperature, states with appreciable ground-state overlap approach the ground state.
+# Representing it once can cost much less than representing the two copies in a low-temperature
+# purification; the price of sampling is a statistical error.
 #
 # 2. MARKOV CHAIN AND DETAILED BALANCE. Z, hence P, is unknown, so i is sampled with a Markov
 # chain. From |φ_i⟩, "collapse" onto a state |j⟩ of an orthonormal product basis B (possibly
@@ -38,15 +37,15 @@ export entropy_from_energy
 #
 #     Σ_i P_A(i) p(i → j) = Σ_i ⟨j|e^{-βH/2}|i⟩⟨i|e^{-βH/2}|j⟩/Z = ⟨j|e^{-βH}|j⟩/Z = P_B(j).
 #
-# For B = A, P(i) p(i → j) = |⟨j|e^{-βH/2}|i⟩|²/Z is symmetric in i and j: detailed balance.
-# So the METTS distribution is stationary under collapses in any orthonormal product basis, and
-# every sample |φ⟩ estimates ⟨O⟩, whatever basis its |i⟩ belongs to. The collapse needs only the
-# normalized |φ_i⟩, not Z: j is drawn exactly, site by site (block by block) from the left, from
-# the conditional probabilities of the MPS, as in ITensorMPS `sample`.
+# Hermiticity gives P_A(i) p_{A→B}(i → j) = |⟨j|e^{-βH/2}|i⟩|²/Z = P_B(j) p_{B→A}(j → i).
+# This is detailed balance for B = A. A cycle of bases need not itself be reversible: each
+# transition carries the right distribution to the next basis, which is enough for section 1.
+# Measure on |φ_i⟩ before collapsing. The collapse needs only this normalized state, not Z: draw
+# j from left to right using the conditional probabilities of the MPS, as in ITensorMPS `sample`.
 #
-# 3. UNBIASED AVERAGES, AND WHAT IS LEFT. If the chain is ergodic (section 4), it converges to P
-# from any start, and the mean of ⟨φ|O|φ⟩ over the samples is then an unbiased estimate of ⟨O⟩_β,
-# for any number of samples. Each chain starts from a uniformly random product state of the
+# 3. UNBIASED AVERAGES, AND WHAT IS LEFT. At stationarity the sample mean of ⟨φ|O|φ⟩ is unbiased
+# for any number of samples, despite correlations. Ergodicity (section 4) lets the chain approach
+# this distribution from a different start. Each chain draws a uniform random z string in the
 # ensemble (the exact distribution at β = 0) and discards `nwarmup` samples; at β = 0 the samples
 # are independent and exact. What is left:
 #   (a) warm-up: the memory of the start decays like the autocorrelation (section 5). Exact
@@ -78,10 +77,10 @@ export entropy_from_energy
 #
 # 4. COLLAPSE BASES AND ERGODICITY (bases.jl, `collapse_cycle`). The chain must be able to reach
 # every product state of the ensemble.
-#   * z (computational) basis only [White 2009]: e^{-βH/2} conserves every charge that is
-#     diagonal in z (Sz, N, Nup, Ndn), and z product states have definite charges, so a z-only
-#     chain never leaves the charge sector of its initial state. Right for a canonical ensemble
-#     that fixes all charges, but slow at high temperature: for small β, |φ_i⟩ ≈ |i⟩, the chain
+#   * z (computational) basis only [White 2009]: for any conserved charge diagonal in z (e.g.
+#     Sz, N, Nup, Ndn), both evolution and z collapse preserve the total. A z-only
+#     chain never leaves the charge sector of its initial state. Even when the sector is fixed
+#     and the chain connects it, mixing is slow at high temperature: for small β, |φ_i⟩ ≈ |i⟩, it
 #     stays at |i⟩ with probability ≈ 1 - (β²/4) Var_i(H), and τ_int ∝ 1/β² (table below).
 #   * GrandCanonical (`collapse = :auto`): FourierBasis() and ZBasis() in turn. Fourier states
 #     superpose all local states (the Sx eigenbasis for S = 1/2), so the charges fluctuate
@@ -215,8 +214,8 @@ export entropy_from_energy
 #
 # 8. EVOLVERS AND COST. A sample costs one evolution e^{-βH/2} from a product state (`nsteps`
 # steps of `evolver`) plus measurements (the MPO energy, the exact ⟨H²⟩, the observables) and a
-# collapse; the evolution dominates. Its bond dimension grows from 1 to the METTS bond dimension
-# χ(β), which is at most about that of the ground state. `evolver = :auto` (`metts_evolver`):
+# collapse; the evolution dominates. The initial bond dimension is 1 between blocks, but can
+# already exceed 1 inside a pair. `evolver = :auto` (`metts_evolver`):
 # TEBD() if every Trotter gate acts on d^w ≤ 64 states (w consecutive MPS sites), SwapTEBD()
 # otherwise (periodic chains, next-nearest-neighbour terms, wide cylinders); TDVP() only on
 # request. Measured (β = 2, dβ = 0.1, cutoff 1e-10, maxdim 300, canonical sectors, one evolution
@@ -304,15 +303,15 @@ previous `|φ⟩`. Every β gets its own independent chains. The theory, with th
 autocorrelation times and error-bar coverage, is in the header of `src/methods/metts.jl`.
 
 # Parameters
-- `nsamples`: samples kept per β, in total over the chains (each chain keeps
-  `cld(nsamples, nchains)`).
+- `nsamples`: requested total per β. Each chain keeps `cld(nsamples, nchains)` samples (at
+  least 4), so the actual total is rounded up to a multiple of `nchains`.
 - `nchains`: independent chains per β (≥ 2 for `R̂` and the between-chain error; 4 by default).
 - `nwarmup`: samples discarded at the start of every chain. 10 suffices for paths of up to ~16
   sites; long canonical chains relax from their random start in ∝ L² samples (Heisenberg chain
   L = 32 at β = 4: ≈ 30 samples, so use `nwarmup = 40`). Check with `metts_chain(…; nwarmup = 0)`
   (header of `src/methods/metts.jl`, section 3).
-- `dbeta`: largest β step. Each sample is evolved by `n = ⌈β/dbeta⌉` steps of `τ = β/2n`, which
-  land exactly on `e^{-βH/2}`. The step error is O(dbeta²).
+- `dbeta`: largest β step. For β > 0, each sample is evolved by `n = ⌈β/dbeta⌉` steps of
+  `τ = β/(2n)` to reach time `β/2`. The evolution has a step-size error of order `dbeta²`.
 - `cutoff`, `maxdim`: MPS truncation during the evolution.
 - `evolver`: `TEBD()`, `SwapTEBD()`, `TDVP(…)` (core evolvers), or `:auto`: `TEBD()` if every
   Trotter gate acts on at most 64 states (`d^w ≤ 64`, gates on `w` consecutive MPS sites of
@@ -337,8 +336,8 @@ autocorrelation times and error-bar coverage, is in the header of `src/methods/m
 ² Pk = `PairBasis(within = fixed, offset = k)`, `fixed` = the charges of the sector.
 
 z collapses keep every charge that is diagonal in z, so the grand-canonical chain needs basis
-states that mix the local charges. In a canonical sector, z collapses alone (`collapse = :z`) are
-correct if the sector fixes all conserved quantities, but slow at high temperature (`τ_int ∝ 1/β²`).
+states that mix the local charges. In a canonical sector, z collapses alone (`collapse = :z`) need
+the evolution to connect the whole sector and are slow at high temperature (`τ_int ∝ 1/β²`).
 Symmetric pair collapses keep the sector and decorrelate the chain at any β; they also mix the
 charges that a partial sector (`Canonical(Nup = 2)` for Hubbard) leaves free. `collapse = :pairs`
 is about 2× more efficient than `:auto` at high temperature and worse at low temperature.
@@ -422,17 +421,7 @@ function METTS(;
     evolver isa AbstractEvolver || evolver === :auto || throw(ArgumentError(
         "evolver must be :auto or an AbstractEvolver (TEBD(), SwapTEBD(), TDVP(...)), " *
         "got $(repr(evolver))"))
-    bases = if collapse in (:auto, :pairs, :z)
-        collapse
-    elseif collapse isa CollapseBasis
-        CollapseBasis[collapse]
-    elseif collapse isa AbstractVector && !isempty(collapse) &&
-            all(b -> b isa CollapseBasis, collapse)
-        CollapseBasis[collapse...]
-    else
-        throw(ArgumentError("collapse must be :auto, :pairs, :z, a CollapseBasis or a vector " *
-            "of them; got $(repr(collapse))"))
-    end
+    bases = _collapse_spec(collapse)
     return METTS(
         Int(nsamples), Int(nchains), Int(nwarmup), Float64(dbeta), Float64(cutoff), Int(maxdim),
         evolver, Int(seed), bases, verbose
@@ -539,52 +528,20 @@ function simulate(
     t0 = time()
     bs = check_betas(betas)
     setup = _metts_setup(model, ensemble, method, observables)
-    nb, C, n = length(bs), method.nchains, _per_chain(method)
     cols = [setup.names; "specific_heat"]
-    perβ() = Dict(col => fill(NaN, nb) for col in cols)
-    vals, errs, rhat, taus = perβ(), perβ(), perβ(), perβ()
-    tau, ess, rhat_max, converged = fill(NaN, nb), fill(NaN, nb), fill(NaN, nb), trues(nb)
-    skew = fill(NaN, nb)
-    maxlink, truncerr, nsteps, times = zeros(Int, nb), zeros(nb), zeros(Int, nb), zeros(nb)
-    for (k, β) in enumerate(bs)
-        tk = time()
-        sampler = _sampler(setup, β)
-        chains = [metts_chain(sampler, metts_rng(method.seed, k, c)) for c in 1:C]
-        est = chain_estimates(chains)
-        for col in cols
-            e = est[col]
-            vals[col][k], errs[col][k], rhat[col][k], taus[col][k] =
-                e.value, e.error, e.rhat, e.tau_int
-        end
-        tau[k] = _nanmax(taus[col][k] for col in cols)
-        ess[k] = _nanmin(est[col].ess for col in cols)
-        rhat_max[k] = _nanmax(rhat[col][k] for col in cols)
-        skew[k] = _skewness(reduce(vcat, [ch["energy"] for ch in chains]))
-        maxlink[k] = round(Int, maximum(maximum(ch["maxlinkdim"]) for ch in chains))
-        truncerr[k] = mean(mean(ch["truncerr"]) for ch in chains)
-        nsteps[k] = sampler.nsteps
-        bad = _unreliable_columns(est, cols)
-        converged[k] = isempty(bad)
-        isempty(bad) || @warn string(
-            "METTS at β = $β: unreliable error bars for ", join(bad, ", "), " (", C, " chains × ",
-            n, " samples). Fewer than $(_METTS_ESS_MIN) effective samples, or chains that ",
-            "disagree (R̂ > $(_METTS_RHAT_MAX)): the chains are too short for their ",
-            "autocorrelation time (or still relax from their random start). Increase nsamples ",
-            "(or try collapse = :pairs at high temperature; for long canonical chains also ",
-            "nwarmup).")
-        times[k] = time() - tk
-        if method.verbose
-            @printf("METTS β = %-8.4g E/L = %.6f ± %.6f   C/L = %.5f ± %.5f   ", β,
-                vals["energy"][k], errs["energy"][k], vals["specific_heat"][k],
-                errs["specific_heat"][k])
-            @printf("tau_int = %5.2f  R̂ ≤ %.3f%s   maxlinkdim = %3d   (%.1f s)\n", tau[k],
-                rhat_max[k], converged[k] ? "" : " (unreliable)", maxlink[k], times[k])
-        end
-    end
+    rows = [_metts_at_beta(setup, k, β, cols) for (k, β) in enumerate(bs)]
+
+    # Each β produces a row of estimates. ThermalData stores one vector per column.
     td = ThermalData(method_label(method), bs; meta = standard_meta(method, model, ensemble))
+    rhat = Dict{String, Vector{Float64}}()
+    taus = Dict{String, Vector{Float64}}()
     for col in cols
-        setcolumn!(td, col, vals[col]; errors = errs[col])
+        estimates = [r.estimates[col] for r in rows]
+        setcolumn!(td, col, [e.value for e in estimates]; errors = [e.error for e in estimates])
+        rhat[col] = [e.rhat for e in estimates]
+        taus[col] = [e.tau_int for e in estimates]
     end
+    C, n = method.nchains, _per_chain(method)
     w, gate = _metts_max_gate(model)
     rule = if method.evolver === :auto
         "auto: largest Trotter gate d^w = $(round(Int, min(gate, 1.0e18))) (w = $w MPS sites) " *
@@ -599,12 +556,53 @@ function simulate(
         "nwarmup" => method.nwarmup, "seed" => method.seed,
         "collapse" => join(string.(setup.cycle), ", "),
         "conserve_qns" => hasqns(first(setup.sites)),
-        "time_s" => time() - t0, "time_s_beta" => times,
-        "maxlinkdim" => maxlink, "truncerr" => truncerr, "nsteps" => nsteps,
-        "tau_int" => tau, "ess" => ess, "Rhat_max" => rhat_max, "converged" => converged,
-        "skewness" => skew, "Rhat" => rhat, "tau_int_columns" => taus,
+        "time_s" => time() - t0, "time_s_beta" => [r.time_s for r in rows],
+        "maxlinkdim" => [r.maxlinkdim for r in rows], "truncerr" => [r.truncerr for r in rows],
+        "nsteps" => [r.nsteps for r in rows], "tau_int" => [r.tau_int for r in rows],
+        "ess" => [r.ess for r in rows], "Rhat_max" => [r.rhat_max for r in rows],
+        "converged" => BitVector([r.converged for r in rows]),
+        "skewness" => [r.skewness for r in rows], "Rhat" => rhat, "tau_int_columns" => taus,
     ))
     return td
+end
+
+# Only the summaries survive this call, not the sampler or its chains of individual samples.
+function _metts_at_beta(setup, k, β, cols)
+    t0 = time()
+    method = setup.method
+    sampler = _sampler(setup, β)
+    chains = [metts_chain(sampler, metts_rng(method.seed, k, c)) for c in 1:method.nchains]
+    estimates = chain_estimates(chains)
+
+    # Worst mixing across columns, excluding undefined diagnostics (e.g. a fixed charge).
+    tau_int = _nanmax(estimates[col].tau_int for col in cols)
+    ess = _nanmin(estimates[col].ess for col in cols)
+    rhat_max = _nanmax(estimates[col].rhat for col in cols)
+    skewness = _skewness(reduce(vcat, [ch["energy"] for ch in chains]))
+    maxlinkdim = round(Int, maximum(maximum(ch["maxlinkdim"]) for ch in chains))
+    truncerr = mean(mean(ch["truncerr"]) for ch in chains)
+
+    bad = _unreliable_columns(estimates, cols)
+    converged = isempty(bad)
+    if !converged
+        @warn string(
+            "METTS at β = $β: unreliable error bars for ", join(bad, ", "), " (",
+            method.nchains, " chains × ", _per_chain(method), " samples). Fewer than ",
+            "$(_METTS_ESS_MIN) effective samples, or chains that disagree (R̂ > $(_METTS_RHAT_MAX)): ",
+            "the chains are too short for their autocorrelation time (or still relax from ",
+            "their random start). Increase nsamples (or try collapse = :pairs at high ",
+            "temperature; for long canonical chains also nwarmup).")
+    end
+    time_s = time() - t0
+    if method.verbose
+        energy, heat = estimates["energy"], estimates["specific_heat"]
+        @printf("METTS β = %-8.4g E/L = %.6f ± %.6f   C/L = %.5f ± %.5f   ", β,
+            energy.value, energy.error, heat.value, heat.error)
+        @printf("tau_int = %5.2f  R̂ ≤ %.3f%s   maxlinkdim = %3d   (%.1f s)\n", tau_int,
+            rhat_max, converged ? "" : " (unreliable)", maxlinkdim, time_s)
+    end
+    return (; estimates, tau_int, ess, rhat_max, converged, skewness, maxlinkdim, truncerr,
+        nsteps = sampler.nsteps, time_s)
 end
 
 # Sample skewness E[(x - x̄)³]/σ³ (NaN for constant samples).
@@ -619,11 +617,14 @@ function _unreliable_columns(est, cols)
     bad = String[]
     for col in cols
         e = est[col]
-        rhat_msg = e.rhat > _METTS_RHAT_MAX ? @sprintf("R̂ = %.3f", e.rhat) : ""
-        ess_msg = e.ess < _METTS_ESS_MIN ?
-            @sprintf("%.0f effective samples, tau_int = %.1f", e.ess, e.tau_int) : ""
-        isempty(rhat_msg) && isempty(ess_msg) ||
-            push!(bad, col * " (" * join(filter(!isempty, [rhat_msg, ess_msg]), ", ") * ")")
+        reasons = String[]
+        if e.rhat > _METTS_RHAT_MAX
+            push!(reasons, @sprintf("R̂ = %.3f", e.rhat))
+        end
+        if e.ess < _METTS_ESS_MIN
+            push!(reasons, @sprintf("%.0f effective samples, tau_int = %.1f", e.ess, e.tau_int))
+        end
+        isempty(reasons) || push!(bad, col * " (" * join(reasons, ", ") * ")")
     end
     return bad
 end

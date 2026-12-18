@@ -12,9 +12,8 @@ that implements
              observables = default_observables(model)) -> ThermalData
 
 Built in:
-- exact references for small systems: [`ExactDiag`](@ref), `BitED` and `FTLM` (`src/ed/`);
-- MPS methods: `Purification` (`src/methods/purification.jl`), `METTS`
-  (`src/methods/metts.jl`), `XTRG` and `Typicality` (`src/methods/other/`).
+- exact references: [`ExactDiag`](@ref) and `BitED`; stochastic Lanczos: `FTLM` (`src/ed/`);
+- tensor networks: `Purification`, `METTS`, `XTRG` and `Typicality` (`src/methods/`).
 
 To add a method, e.g. Lindblad dynamics:
 1. subtype `ThermalMethod`;

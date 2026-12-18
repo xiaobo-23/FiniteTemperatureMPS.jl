@@ -1,4 +1,6 @@
 # XTRG: exponential thermal tensor renormalization group.
+# Start at `simulate` below; mpo_helpers.jl supplies the sector projector, spectral bounds and
+# traces. See tutorial/hands_on/xtrg.md for a four-site example traced through the code.
 #
 # Idea (Chen, Chen, Chen, Li, Weichselbaum, PRX 8, 031082 (2018)). Write the (unnormalized)
 # thermal density matrix ρ(β) = Π e^{-βH} as a matrix product operator (MPO). Here Π projects on
@@ -43,10 +45,11 @@
 # from rigorous spectral bounds (Weyl's inequality on the term windows); then
 # ln Z = ln Tr Π e^{-βH_s} - βc. This keeps the Taylor coefficients well conditioned.
 #
-# Normalization. The MPOs are kept at unit Frobenius norm, A_k = X_k / e^{t_k}, with X_k = ρ(2ᵏτ₀)
-# and the log scale t_k accumulated exactly: t_{k+1} = 2t_k + ln‖compress(A_k†A_k)‖.
+# Normalization. For the shifted Hamiltonian write ρ_s(b) = Π e^{-bH_s}. The MPOs are kept at
+# unit Frobenius norm, A_k = ρ_s(2ᵏτ)/e^{t_k}, with the log scale t_k accumulated exactly:
+# t_{k+1} = 2t_k + ln‖compress(A_k†A_k)‖.
 #
-# Measurements (bilayer). At β = 2b with A = ρ(b)/e^t:
+# Measurements (bilayer). At β = 2b with A = ρ_s(b)/e^t:
 #
 #     Z = e^{2t - βc} Tr(A A†),    ⟨O⟩ = Tr(A O A†) / Tr(A A†),    ⟨H²⟩ = Tr(A H H A†) / Tr(A A†)
 #
@@ -55,7 +58,7 @@
 # observable MPO of bond dimension w (O(D³ w² d²) for ⟨H²⟩).
 #
 # Which β? One doubling sequence ("run") gives β = 2^{k+1} τ for k = 0, 1, 2, …. A requested β > 0
-# is reached exactly with τ(β) = (β/2)/2ⁿ, n = ⌈log₂(β/(2τ₀))⌉ (so τ(β) ≤ τ₀); betas with the same
+# is reached with τ(β) = (β/2)/2ⁿ, n = max(0, ⌈log₂(β/(2τ₀))⌉) (so τ(β) ≤ τ₀); betas with the same
 # τ(β) share one run, e.g. the benchmark grid β = 0.25·2ᵏ needs a single run, and a grid with
 # ratio 2^{1/m} needs m runs (interleaved τ₀, as in the XTRG paper). A dense linear grid costs one
 # run per β; cheaper alternatives (products of stored MPOs ρ(2ᵏτ₀) following the binary digits of
@@ -78,6 +81,8 @@
 # purification with Richardson at 1e-7 and reached 1e-9 in one minute (5–7× more accurate than
 # purification's best, in 2.3× its time); for the Hubbard chain (d = 4) and 4×3 cylinders
 # purification was as fast or faster at equal accuracy (docs/other_methods.md §7.3).
+
+export XTRG
 
 """
     XTRG(; tau0 = 2.0^-8, order = 0, series_tol = 1e-12, cutoff = 1e-24, maxdim = 200,
@@ -284,7 +289,7 @@ function _xtrg_fit(A::MPO, C0::MPO; cutoff, maxdim, nsweeps::Int)
     return C, discarded
 end
 
-# Measurements on ρ(β) ∝ A†A with A = ρ(β/2)/e^t (file header).
+# Measurements on ρ(β) ∝ A†A with A = ρ_s(β/2)/e^t (file header).
 function _xtrg_measure(
         A::MPO, t::Float64, β::Float64, shift::Float64, cache::ObservableMPOs, H::MPO, L::Int,
         want_c::Bool
@@ -347,7 +352,7 @@ function simulate(
     tau_used, ndoublings = zeros(nb), zeros(Int, nb)
     series_order, series_bound = zeros(Int, nb), zeros(nb)
     maxlink, truncerr, elapsed = zeros(Int, nb), zeros(nb), zeros(nb)
-    # Measurements at β = bs[i] from A, where ρ(β/2) = e^t A (file header).
+    # Measurements at β = bs[i] from A, where ρ_s(β/2) = e^t A (file header).
     function record!(i, A, t, β)
         vals, lnz, s, c = _xtrg_measure(A, t, β, shift, cache, H, L, method.specific_heat)
         foreach(n -> cols[n][i] = vals[n], obsnames)
@@ -373,7 +378,7 @@ function simulate(
         ratio = 2.0^(nmax + 1)                         # β_max / τ of this run
         N = _xtrg_series_order(τ * radius, ratio, method.series_tol, method.order)
         A, lnr, err = _xtrg_series(Pt, Hs, τ, N; method.cutoff, method.maxdim)
-        t = lnD / 2 + lnr                              # ρ(τ) = e^t A
+        t = lnD / 2 + lnr                              # ρ_s(τ) = e^t A
         acc = err                                      # accumulated discarded weight
         for k in 0:nmax
             if k > 0
